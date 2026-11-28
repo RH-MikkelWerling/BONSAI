@@ -25,13 +25,19 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def package(root):
+def package(root, summary_dir=None):
     workspace = root / 'final_interpretation'
     manifest = json.loads((workspace / 'interpretation_manifest.json').read_text())
     for step in ('ig', 'summary', 'restrictions'):
         if manifest.get('steps', {}).get(step, {}).get('status') != 'complete':
             raise ValueError(f'{step} is not recorded complete; refusing final aggregate export')
-    summary = workspace / 'attributions/summary_365d'
+    summary = Path(summary_dir).resolve() if summary_dir else workspace / 'attributions/summary_365d'
+    if summary_dir:
+        receipt = json.loads((summary / 'summary_manifest.json').read_text())
+        if receipt.get('attribution_run_sha256') != sha(workspace / 'attributions/attribution_run.json'):
+            raise ValueError('Derivative summary belongs to a different attribution run')
+        if receipt.get('horizon_days') != 365 or receipt.get('split') != 'held_out':
+            raise ValueError('Derivative summary must be held-out at 365 days')
     restrictions = workspace / 'input_restrictions'
     files = {f'summary/{name}': summary / name for name in SUMMARY}
     files.update({f'restrictions/{name}': restrictions / name for name in RESTRICTIONS})
@@ -69,6 +75,7 @@ def package(root):
         'checkpoint_sha256': manifest['fit']['checkpoint_sha256'],
         'config_sha256': manifest['fit']['config_sha256'],
         'completed_steps': ['ig', 'summary', 'restrictions'],
+        'summary_directory_name': summary.name,
         'server_render_status': manifest.get('steps', {}).get('figures', {}).get('status'),
         'source_sha256': {name: sha(path) for name, path in files.items()},
         'illustrations': 'Synthetic examples from the repository, not real patient timelines',
@@ -92,4 +99,6 @@ def package(root):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path('data/cutoff_recovery_20261121'))
-    package(parser.parse_args().root)
+    parser.add_argument('--summary-dir', type=Path, help='Completed derivative summary; original IG stays unchanged')
+    args = parser.parse_args()
+    package(args.root, args.summary_dir)

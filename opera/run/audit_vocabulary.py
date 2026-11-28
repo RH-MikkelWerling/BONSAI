@@ -79,7 +79,13 @@ def audit(vocabulary: dict[str, int], dictionary: CodeDictionary,
     review = concepts.loc[concepts.name_source.isin(["code", "group"])
                           & ~concepts.source.isin(["Demographics"])]
     if importance is not None and len(importance):
-        weight = (importance.assign(size=importance.mean_pp.abs()).groupby("concept")
+        # The shortlist separates lower/middle/upper laboratory bins, whereas
+        # vocabulary review groups all numeric bins under the test's //BIN key.
+        # Join at that common level; blank effects must not be caused by aliases.
+        review_keys = importance.concept.str.replace(
+            r"^(LABTEST//[^/]+)//(?:low|mid|high)$", r"\1//BIN", regex=True)
+        weight = (importance.assign(concept=review_keys, size=importance.mean_pp.abs())
+                  .groupby("concept")
                   .agg(outcomes=("outcome", "nunique"), largest_effect=("size", "max")))
         review = (review.merge(weight, left_on="concept", right_index=True, how="left")
                   .fillna({"outcomes": 0})
