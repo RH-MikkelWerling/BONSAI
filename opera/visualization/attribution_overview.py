@@ -273,8 +273,6 @@ def figure_attribution_structure(similarity, restrictions=None, *, outcome_restr
         outcomes_present = list(dict.fromkeys([*outcomes_present, *outcome_restrictions.outcome]))
     rows, labels, headers = _domain_rows(outcomes_present, domains)
     outcomes = [o for o in rows if o is not None]
-    positions = [i for i, o in enumerate(rows) if o is not None]
-    numbers = {o: i + 1 for i, o in enumerate(outcomes)}
     # Header rows/columns stay empty, so both panels have identical geometry.
     matrix = (similarity.pivot(index="outcome_a", columns="outcome_b", values="spearman")
               .reindex(index=rows, columns=rows))
@@ -291,11 +289,11 @@ def figure_attribution_structure(similarity, restrictions=None, *, outcome_restr
     if has_b and outcome_restrictions.duplicated(["outcome", "restriction"]).any():
         raise ValueError("Select one restriction horizon: duplicate outcome/restriction rows")
 
-    height = max(5.4, 0.12 * len(rows) + 1.65)
-    fig = plt.figure(figsize=(9.2, height))
+    height = max(5.4, 0.12 * len(rows) + 2.05)
+    fig = plt.figure(figsize=(11.0 if has_b else 9.2, height))
     grid = fig.add_gridspec(1, 2 if has_b else 1,
-                            width_ratios=[2.05, 1] if has_b else [1],
-                            left=0.29, right=0.985, top=1 - 0.85 / height,
+                            width_ratios=[2.05, 1.35] if has_b else [1],
+                            left=0.25 if has_b else 0.29, right=0.985, top=1 - 1.25 / height,
                             bottom=1.10 / height, wspace=0.16)
     ax = fig.add_subplot(grid[0])
     cmap = RISK_CMAP.reversed().copy()
@@ -309,21 +307,25 @@ def figure_attribution_structure(similarity, restrictions=None, *, outcome_restr
                                end - start - 1, fill=False, ec=PALETTE["ink"], lw=0.6))
         ax.axhspan(start - 0.5, start + 0.5, color="white", lw=0)
         ax.axvspan(start - 0.5, start + 0.5, color="white", lw=0)
-    display_labels = [label if o is None else f"{numbers[o]:02d}  {label}"
-                      for o, label in zip(rows, labels)]
-    _row_axis(ax, rows, display_labels, headers, show=True)
+    _row_axis(ax, rows, labels, headers, show=True)
     ax.tick_params(axis="y", labelsize=6, pad=4)
     for i in headers:
         ax.get_yticklabels()[i].set_fontsize(6.5)
-    ticks = [(i, o) for i, o in zip(positions, outcomes)
-             if numbers[o] == 1 or numbers[o] % 5 == 0]
-    ax.set_xticks([i for i, _ in ticks], [f"{numbers[o]:02d}" for _, o in ticks], fontsize=6)
-    ax.tick_params(axis="x", length=0, pad=3)
-    ax.set_xlabel("Outcome number (same order as rows)", fontsize=6.2, labelpad=5)
+    # Columns follow the same domain/outcome order as the unnumbered rows.
+    centres, domain_labels = [], []
+    for k, start in enumerate(headers):
+        end = headers[k + 1] if k + 1 < len(headers) else len(rows)
+        centres.append((start + 1 + end - 1) / 2)
+        domain_labels.append(labels[start])
+    ax.set_xticks(centres, domain_labels, fontsize=6.2,
+                  rotation=55, ha="left", rotation_mode="anchor")
+    ax.xaxis.tick_top()
+    ax.tick_params(axis="x", length=0, pad=8, bottom=False, labelbottom=False)
+    ax.set_xlabel("")
     for spine in ax.spines.values():
         spine.set_visible(False)
     abox = ax.get_position()
-    title_y = 1 + 0.58 / (abox.height * height)
+    title_y = 1 + 1.02 / (abox.height * height)
     _title(ax, "A", "Agreement in episode attributions", y=title_y, pad=0)
     fig.agreement_medians = {"within": within, "between": between}
     fig.attribution_outcome_order = tuple(outcomes)
@@ -372,7 +374,7 @@ def figure_attribution_structure(similarity, restrictions=None, *, outcome_restr
                     if not np.isfinite(value):
                         bx.text(j, i, "–", ha="center", va="center", fontsize=5.5,
                                 color=PALETTE["ink_muted"])
-        column_labels = [RESTRICTION_SHORT.get(n, textwrap.fill(n, 9))
+        column_labels = [RESTRICTION_SHORT.get(n, textwrap.fill(n, 9)).replace("\n", " ")
                          for n in restriction_names]
         bx.set_xticks([])
         bx.xaxis.tick_top()
@@ -387,7 +389,8 @@ def figure_attribution_structure(similarity, restrictions=None, *, outcome_restr
         if summary is not None:
             sx = fig.add_axes([bbox.x0, bbox.y1 + 0.08 / height, bbox.width, 0.14 / height])
             sx.imshow(summary.to_numpy()[None, :], cmap=change_cmap, norm=norm, aspect="auto")
-            sx.set_xticks(range(len(restriction_names)), column_labels, fontsize=6.2)
+            sx.set_xticks(range(len(restriction_names)), column_labels, fontsize=6.2,
+                          rotation=55, ha="left", rotation_mode="anchor")
             sx.xaxis.tick_top()
             sx.tick_params(axis="x", length=0, pad=4)
             sx.set_yticks([])
@@ -402,7 +405,8 @@ def figure_attribution_structure(similarity, restrictions=None, *, outcome_restr
             for spine in sx.spines.values():
                 spine.set_visible(False)
         else:
-            bx.set_xticks(range(len(restriction_names)), column_labels, fontsize=6.2)
+            bx.set_xticks(range(len(restriction_names)), column_labels, fontsize=6.2,
+                          rotation=55, ha="left", rotation_mode="anchor")
         _title(bx, "B", "Input-removal effects", y=title_y, pad=0)
         bcax = fig.add_axes([bbox.x0, bar_bottom, bbox.width, bar_height])
         bbar = fig.colorbar(bimage, cax=bcax, orientation="horizontal")
@@ -609,6 +613,9 @@ def figure_attribution_main(variance_sources, concepts, restrictions, episodes, 
 
     if 'scale' in concepts and len(concepts) and not concepts.scale.eq('logit').all():
         raise ValueError('Odds-ratio attribution displays require logit-scale concept summaries')
+    # Recent-window checks have their own plate; preserve the main six-column layout.
+    restrictions = restrictions.loc[
+        ~restrictions.restriction.str.fullmatch(r"Last (7|14|21|28) days hidden")].copy()
     domains = domains or outcome_endpoint_groups()
     order = [d for d in yaml.safe_load(Path(DISPLAY_GROUPS).read_text())
              if d in set(variance_sources.outcome.map(domains))]
@@ -679,8 +686,10 @@ def figure_attribution_main(variance_sources, concepts, restrictions, episodes, 
     group_of = dict(zip(labels.label, labels.group))
     grid_c = _by_domain(concepts, domains, "mean_pp", ["label"]).pivot_table(
         index="domain", columns="label", values="mean_pp").reindex(index=order, columns=findings)
-    limit_c = max(0.05, float(np.nanquantile(np.abs(grid_c.to_numpy()), 0.97)))
-    image = cx.imshow(np.ma.masked_invalid(grid_c.to_numpy(float)), cmap=RISK_CMAP,
+    limit_c = (max(0.05, float(np.nanquantile(np.abs(grid_c.to_numpy()), 0.97)))
+               if findings else 0.05)
+    display_c = grid_c.to_numpy(float) if findings else np.full((len(order), 1), np.nan)
+    image = cx.imshow(np.ma.masked_invalid(display_c), cmap=RISK_CMAP,
                       norm=TwoSlopeNorm(0, -limit_c, limit_c), aspect="auto",
                       interpolation="nearest")
     _cell_grid(cx, grid_c.shape)
@@ -704,9 +713,13 @@ def figure_attribution_main(variance_sources, concepts, restrictions, episodes, 
     # Source headers just above the finding labels, in the source colour.
     renderer = fig.canvas.get_renderer()
     inv = fig.transFigure.inverted()
-    label_top = max(inv.transform((0, t.get_window_extent(renderer).y1))[1]
-                    for t in cx.get_xticklabels())
-    for start, stop in zip(edges[:-1], edges[1:]):
+    label_top = max((inv.transform((0, t.get_window_extent(renderer).y1))[1]
+                     for t in cx.get_xticklabels()), default=cx.get_position().y1)
+    if not findings:
+        cx.text(0.5, 0.5, "Named findings unavailable\nCode-mapping review pending",
+                transform=cx.transAxes, ha="center", va="center", fontsize=8,
+                color=PALETTE["ink"])
+    for start, stop in (zip(edges[:-1], edges[1:]) if findings else []):
         group = groups_c[start]
         color = SOURCE_COLORS.get(group, PALETTE["ink"])
         fx0 = inv.transform(cx.transData.transform((start - 0.45, 0)))[0]
