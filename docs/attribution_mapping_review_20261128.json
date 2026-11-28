@@ -1,0 +1,164 @@
+{
+  "date": "2026-11-28",
+  "scope": "Code identity and relative-bin selection; no physical threshold or causal claims",
+  "source_configuration_sha256": "8b2ecd1f39447764adf58b21ec42fcfdad78003992288451d3fa3b67e3e5496d",
+  "lab_bin_counts_sha256": "3c880fa2e076ee6314d982467c00bc80f92032c1791444f2ffb3bc3fde245a0b",
+  "molecular_source": "https://github.com/RH-CLL-LAB/dalycare_package_v2/blob/b9c12e7261df868d7e5c9653841b95dea9b05862/load_snomed_molecular.R",
+  "molecular_definitions": {
+    "FE16E3": "TP53 mutation recorded",
+    "M632C0": "del(17p) recorded",
+    "M636D0": "MYC translocation recorded",
+    "FE13N8": "IGHV unmutated recorded"
+  },
+  "official_codebook": "https://www.patobank.dk/kodebog/?tag=V",
+  "laboratory_identity_review": "docs/DANISH_CODE_AUDIT_20261028.md",
+  "lab_bin_checks": [
+    {
+      "concept": "ldh_high",
+      "saved_min": 0,
+      "saved_max": 8,
+      "selected_bins": [
+        6,
+        7,
+        8
+      ]
+    },
+    {
+      "concept": "albumin_low",
+      "saved_min": 0,
+      "saved_max": 4,
+      "selected_bins": [
+        0,
+        1
+      ]
+    },
+    {
+      "concept": "haemoglobin_low",
+      "saved_min": 0,
+      "saved_max": 3,
+      "selected_bins": [
+        0
+      ]
+    },
+    {
+      "concept": "neutrophils_low",
+      "saved_min": 0,
+      "saved_max": 8,
+      "selected_bins": [
+        0,
+        1,
+        2
+      ]
+    },
+    {
+      "concept": "platelets_low",
+      "saved_min": 0,
+      "saved_max": 6,
+      "selected_bins": [
+        0,
+        1
+      ]
+    },
+    {
+      "concept": "creatinine_high",
+      "saved_min": 0,
+      "saved_max": 6,
+      "selected_bins": [
+        5,
+        6
+      ]
+    },
+    {
+      "concept": "crp_high",
+      "saved_min": 0,
+      "saved_max": 9,
+      "selected_bins": [
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "concept": "alt_high",
+      "saved_min": 0,
+      "saved_max": 8,
+      "selected_bins": [
+        6,
+        7,
+        8
+      ]
+    },
+    {
+      "concept": "alp_high",
+      "saved_min": 0,
+      "saved_max": 7,
+      "selected_bins": [
+        5,
+        6,
+        7
+      ]
+    },
+    {
+      "concept": "bilirubin_high",
+      "saved_min": 0,
+      "saved_max": 5,
+      "selected_bins": [
+        4,
+        5
+      ]
+    },
+    {
+      "concept": "ferritin_high",
+      "saved_min": 0,
+      "saved_max": 9,
+      "selected_bins": [
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "concept": "lymphocytes_high",
+      "saved_min": 0,
+      "saved_max": 9,
+      "selected_bins": [
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "concept": "eosinophils_high",
+      "saved_min": 0,
+      "saved_max": 5,
+      "selected_bins": [
+        4,
+        5
+      ]
+    },
+    {
+      "concept": "sodium_low",
+      "saved_min": 0,
+      "saved_max": 4,
+      "selected_bins": [
+        0,
+        1
+      ]
+    },
+    {
+      "concept": "potassium_high",
+      "saved_min": 0,
+      "saved_max": 3,
+      "selected_bins": [
+        3
+      ]
+    }
+  ],
+  "limitations": [
+    "Package definitions establish historical alias meaning, not an independent assay-validation study.",
+    "No inference of variant pathogenicity or negative testing from absent codes.",
+    "Relative ordinal bins, not clinical reference intervals; physical thresholds and units are not certified by this review.",
+    "Expected directions are unchanged; no findings selected based on resulting attribution signs."
+  ],
+  "reviewed_configuration_sha256": "41639bcb4c1a700a06f1593d85ca677068b2162fcc928ad2cbe1eec88b5cb487"
+}
