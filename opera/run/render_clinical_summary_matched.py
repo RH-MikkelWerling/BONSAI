@@ -268,7 +268,7 @@ def write_table(figures: Path, review: Path, out: Path) -> None:
         matched)
     t4 = tails_table(figures, m, shared.replace(r"Intervals are paired patient-bootstrap 95\% intervals; bold intervals exclude zero. ", ""))
     out.write_text("% Written by opera.run.render_clinical_summary_matched from the held-out clinical outputs\n"
-                   "% (scratch/R_EA_clinical_figures, scratch/R_EA_clinical_review_20261115); do not edit by hand.\n"
+                   f"% figures: {figures}; review: {review}; do not edit by hand.\n"
                    + t1 + "\n" + t2 + "\n" + t3 + "\n" + t4)
 
 
