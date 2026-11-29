@@ -3,7 +3,8 @@
 The corrected results are split over two analyses of download_cutoff_recovery.zip:
 `paper_registered_00` (cohort-encoder models, the pooling ladder, specialisation
 and comparators) and `core_damage` (national and adapted encoders, named
-CORRECTED_*/ADAPTATION_*/ARCHITECTURE_*). Each Table 2 row is bound here to its
+CORRECTED_*/ADAPTATION_*/ARCHITECTURE_*), plus `paper_registered_01` (extended
+comparison: adapted corrections-only and routing fits). Each Table 2 row is bound here to its
 corrected comparison; where only the reverse comparison exists, its sign and
 interval are flipped. Rows whose models have not been refitted after the cutoff
 correction are printed as pending, never filled from uncorrected results. The two
@@ -27,7 +28,7 @@ from pathlib import Path
 import pandas as pd
 
 REPO = Path(__file__).resolve().parents[1]
-REG, CORE = "paper_registered_00", "core_damage"
+REG, CORE, EXT = "paper_registered_00", "core_damage", "paper_registered_01"
 
 # (scope, contrast, flip): flip=True means the stored contrast is reference − tested.
 ROWS = [
@@ -42,8 +43,8 @@ ROWS = [
     ((REG, "OAOWN_OFF", False), "OPERA", "Corrections only", None),
     ((REG, "OAOWN_J", False), "OPERA", "Joint model", None),
     (None, "C. Task-specific components (adapted encoder)", "", None),
-    ("pending", "Corrections only", "Joint model", "corrections-only adapted fit not yet refitted"),
-    ("pending", "OPERA", "Corrections only", "corrections-only adapted fit not yet refitted"),
+    ((EXT, "OFF_J_EA", False), "Corrections only", "Joint model", None),
+    ((EXT, "OAOWN_OFF_EA", False), "OPERA", "Corrections only", None),
     ((CORE, "ARCHITECTURE_ADAPTED", False), "OPERA", "Joint model", None),
     (None, "D. National pretraining and adaptation", "", None),
     ((CORE, "CORRECTED_J_L_VS_J_E", True), "Joint (national)", "Joint (cohort)", None),
@@ -66,9 +67,9 @@ ROWS = [
 ]
 ROUTING_ROWS = [
     (None, "Learned routing, adapted national encoder.", "", None),
-    ("pending", "Learned routing", "Corrections only", "adapted routing fits not yet refitted"),
-    ("pending", "OPERA", "Learned routing", "adapted routing fits not yet refitted"),
-    ("pending", "Learned routing", "Pooled XGBoost", "adapted routing fits not yet refitted"),
+    ((EXT, "AB_OFF_EA", False), "Learned routing", "Corrections only", None),
+    ((EXT, "OAOWN_AB_EA", False), "OPERA", "Learned routing", None),
+    ((EXT, "EXT_R_AB_EA_VS_XP", False), "Learned routing", "Pooled XGBoost", None),
 ]
 
 
@@ -140,18 +141,19 @@ def main() -> None:
     args = parser.parse_args()
     zf = zipfile.ZipFile(args.archive)
     wanted = {}
-    for source, *_ in ROWS:
+    for source, *_ in ROWS + ROUTING_ROWS:
         if isinstance(source, tuple):
             wanted.setdefault(source[0], set()).add(source[1])
     legacy = json.loads(args.legacy_numbers.read_text())["numbers"]
     values, provenance = {}, []
     scopes = {scope: read_scope(zf, scope, codes) for scope, codes in wanted.items()}
-    for index, (source, candidate, reference, note) in enumerate(ROWS):
+    for rows, index, (source, candidate, reference, note) in [
+            (rows, i, r) for rows in (ROWS, ROUTING_ROWS) for i, r in enumerate(rows)]:
         if source is None or source == "pending":
             if source == "pending":
                 provenance.append(dict(row=f"{candidate} vs {reference}", status="pending", note=note))
             continue
-        key = (id(ROWS), index)  # labels repeat across sections (e.g. OPERA vs joint in B and C)
+        key = (id(rows), index)  # labels repeat across sections (e.g. OPERA vs joint in B and C)
         if isinstance(source, str) and source.startswith("carried:"):
             code = source.split(":")[1]
             better, total = legacy[f"{code}_better"].replace(",", "").split(" of ")

@@ -8,7 +8,7 @@ this writes one: held-out, seed 42, AUC only (aggregates; no patient-level data)
 
 Each earlier name is bound to its corrected comparison below. Where only the reverse
 comparison exists, gain and interval are negated and swapped. Names with no corrected
-paired comparison (EXT_ARCH_E, EXT_R_E_VS_XP, E3) are left out, never assembled from
+paired comparison are left out, never assembled from
 marginal results. T7 (pooled vs per-task XGBoost) involves only tabular models, which
 the cutoff correction did not touch, and is carried from the 20 Nov bundle.
 
@@ -24,7 +24,7 @@ from pathlib import Path
 import pandas as pd
 
 REPO = Path(__file__).resolve().parents[1]
-REG, CORE = "paper_registered_00", "core_damage"
+REG, CORE, EXT = "paper_registered_00", "core_damage", "paper_registered_01"
 # earlier name: (scope, corrected contrast, flip)
 ALIASES = {
     "E1": (CORE, "CORRECTED_J_L_VS_J_E", True),        # national − cohort encoder, joint model
@@ -34,6 +34,11 @@ ALIASES = {
     "EXT_J_OA_OWN_L_VS_XP": (CORE, "CORRECTED_J_OA_OWN_L_VS_XP", False),
     "EXT_R_EA_VS_XP": (CORE, "CORRECTED_R_EA_VS_XP", False),
     "EXT_R_EA_VS_X": (CORE, "CORRECTED_R_EA_VS_X", False),
+    # Extended comparison (paper_registered_01). R_E and J_E were not affected by the cutoff
+    # damage, so their contrasts there agree with the earlier release; E3 involves J_EA and J_L.
+    "EXT_ARCH_E": (EXT, "EXT_ARCH_E", False),          # OPERA − joint, national encoder
+    "EXT_R_E_VS_XP": (EXT, "EXT_R_E_VS_XP", False),
+    "E3": (EXT, "E3", False),                          # adapted − cohort encoder, joint model
 }
 REG_CONTRASTS = ["P1", "P2", "P3", "P4", "P5", "T3", "T9", "O1", "O7", "OAOWN_J", "OFF_J", "OAOWN_OFF"]
 MODELS = {REG: ["S_L", "D_L", "J_L", "X", "J_OA_OWN_L"], CORE: ["J_E", "J_EA", "R_E", "R_EA", "XP"]}
@@ -56,7 +61,7 @@ def main() -> None:
     zf = zipfile.ZipFile(args.archive)
 
     effects = {}
-    for scope in (REG, CORE):
+    for scope in (REG, CORE, EXT):
         with zf.open(f"{scope}/effect_summaries.csv") as handle:
             effects[scope] = held_out(pd.read_csv(handle, low_memory=False))[KEEP]
     parts = [effects[REG][effects[REG].contrast.isin(REG_CONTRASTS)]]
@@ -104,7 +109,7 @@ def main() -> None:
         registered_contrasts=REG_CONTRASTS, estimate_models=MODELS,
         carried=dict(T7=str(args.legacy.relative_to(REPO))),
         calibration=f"{CORE}/calibration_summary.csv", task_groups="opera/configs/outcome_display_groups_paper_v1.yaml",
-        not_available=["EXT_ARCH_E", "EXT_R_E_VS_XP", "E3", "calibration.csv.gz (reliability bins)"]), indent=2))
+        not_available=["calibration.csv.gz (reliability bins for R_EA, J_EA, XP)"]), indent=2))
     print(f"wrote {len(merged):,} effect rows and {len(estimates):,} estimate rows to {args.out}")
 
 

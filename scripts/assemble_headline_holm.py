@@ -21,13 +21,13 @@ from pathlib import Path
 import pandas as pd
 
 REPO = Path(__file__).resolve().parents[1]
-REG, CORE = "paper_registered_00", "core_damage"
+REG, CORE, EXT = "paper_registered_00", "core_damage", "paper_registered_01"
 FAMILY = ["P1", "P2", "P5", "T2", "O1", "router_borrow_AB", "E1", "O2"]
 READINGS = {
     "primary_R_EA": {  # member: (scope, stored contrast, sign) or None if not in the release
         "P1": (REG, "P1", 1), "P2": (REG, "P2", 1), "P5": (REG, "P5", 1), "T2": (REG, "T2", 1),
         "O1": (CORE, "CORRECTED_R_EA_VS_X", 1), "router_borrow_AB": (REG, "router_borrow_AB", 1),
-        "E1": (CORE, "CORRECTED_J_L_VS_J_E", -1), "O2": None,  # R_EA − J_L not in the corrected release
+        "E1": (CORE, "CORRECTED_J_L_VS_J_E", -1), "O2": (EXT, "EXT_R_EA_VS_J_L", 1),
     },
     "sensitivity_cohort_OPERA": {
         "P1": (REG, "P1", 1), "P2": (REG, "P2", 1), "P5": (REG, "P5", 1), "T2": (REG, "T2", 1),
@@ -53,7 +53,7 @@ def main() -> None:
     args = parser.parse_args()
     zf = zipfile.ZipFile(args.archive)
     effects = {}
-    for scope in (REG, CORE):
+    for scope in (REG, CORE, EXT):
         with zf.open(f"{scope}/effect_summaries.csv") as handle:
             e = pd.read_csv(handle, low_memory=False)
         effects[scope] = e[(e.split == "held_out") & (e.seed == 42) & (e.metric == "auc")
