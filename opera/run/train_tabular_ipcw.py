@@ -132,7 +132,8 @@ def run(args):
         metadata = json.loads(path.read_text())
         if metadata.get("model_name") in models:
             metadata.update(censoring_weights="ipcw", censoring_weight_summary=summary,
-                            training_mode="binary_ipcw_known_status")
+                            training_mode="binary_ipcw_known_status",
+                            n_train_weighted=float(sum(weights.values())))
             path.write_text(json.dumps(metadata, indent=2))
     Path(args.output_dir, "censoring_weight_summary.json").write_text(json.dumps(summary, indent=2))
     return summary

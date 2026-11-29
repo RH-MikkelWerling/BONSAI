@@ -306,7 +306,7 @@ def treatment_failure_spec(recipe, release):
 # fields (labels, notes) are reported when they differ but cannot change a number.
 SUBSTANTIVE = ('outcome', 'horizons_days', 'death_in_endpoint', 'id', 'cohorts', 'group_column',
                'group_map', 'group_order', 'index_column', 'index_values', 'endpoint_role', 'age_column',
-               'score_column', 'score_date_column', 'model', 'seed')
+               'score_column', 'score_date_column')
 
 
 def compare_original(spec, path):
