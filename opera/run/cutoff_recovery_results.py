@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import uuid
 from zipfile import ZipFile, ZIP_DEFLATED
 
 import yaml
@@ -302,7 +303,9 @@ def package(root):
     from opera.run.package_figure_review import PATIENT_COLUMNS, PLOT_TABLES
     from opera.evaluation.aggregate_export_files import aggregate_export_paths
     target = root/'download_cutoff_recovery.zip'
-    temporary = target.with_suffix('.writing')
+    # Manual exports may overlap the results watcher. Each writer owns its
+    # staging file; publication remains an atomic rename of a complete ZIP.
+    temporary = target.with_name(f'.{target.name}.{uuid.uuid4().hex}.writing')
     with ZipFile(temporary, 'w', ZIP_DEFLATED) as archive:
         for directory in sorted((root/'analyses').glob('*')):
             raw_results = directory/'results'
