@@ -56,6 +56,8 @@ def main() -> None:
     parser.add_argument("--legacy", type=Path,
                         default=REPO / "scratch/download_bundle_20261120_augmented/tables/effect_summaries.csv.gz")
     parser.add_argument("--out", type=Path, default=REPO / "scratch/corrected_results_20261129/story_bundle")
+    parser.add_argument("--addons", type=Path, default=REPO / "scratch/download_paper_addons_20261129.zip",
+                        help="server add-on package: reliability bins with explicit model ids")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     zf = zipfile.ZipFile(args.archive)
@@ -87,8 +89,8 @@ def main() -> None:
     estimates.to_csv(args.out / "estimates.csv.gz", index=False)
 
     # Calibration (core_damage covers R_EA, J_EA, XP, X) and the definitional task -> outcome-group map.
-    # Corrected reliability bins exist only under generic labels (J, X), so none are written and the
-    # reliability panels are shown as pending.
+    # Reliability bins with explicit model ids (R_EA, J_EA, XP, X) come from the add-on package
+    # (core_damage results/calibration.csv); without it the reliability panels show as pending.
     with zf.open(f"{CORE}/calibration_summary.csv") as handle:
         cal = pd.read_csv(handle, low_memory=False)
     cal[(cal.split == "held_out") & (cal.seed == 42)].to_csv(args.out / "calibration_summary.csv.gz", index=False)
@@ -102,6 +104,11 @@ def main() -> None:
     missing = sorted(cells.outcome[cells.endpoint_group.isna()].unique())
     assert not missing, missing
     cells.to_csv(args.out / "contrasts.csv.gz", index=False)
+    reliability = None
+    if args.addons.exists():
+        reliability = "paper_addons_20261129/reliability/calibration.csv.gz"
+        with zipfile.ZipFile(args.addons) as addons:
+            (args.out / "calibration.csv.gz").write_bytes(addons.read(reliability))
 
     (args.out / "provenance.json").write_text(json.dumps(dict(
         archive=str(args.archive.relative_to(REPO)), archive_size=args.archive.stat().st_size,
@@ -109,7 +116,8 @@ def main() -> None:
         registered_contrasts=REG_CONTRASTS, estimate_models=MODELS,
         carried=dict(T7=str(args.legacy.relative_to(REPO))),
         calibration=f"{CORE}/calibration_summary.csv", task_groups="opera/configs/outcome_display_groups_paper_v1.yaml",
-        not_available=["calibration.csv.gz (reliability bins for R_EA, J_EA, XP)"]), indent=2))
+        reliability=(f"{args.addons.relative_to(REPO)}:{reliability}" if reliability else None),
+        not_available=[] if reliability else ["calibration.csv.gz (reliability bins)"]), indent=2))
     print(f"wrote {len(merged):,} effect rows and {len(estimates):,} estimate rows to {args.out}")
 
 
