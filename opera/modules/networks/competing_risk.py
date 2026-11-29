@@ -268,6 +268,7 @@ class PiecewiseExponentialCompetingRiskLoss(nn.Module):
         weighter: str = "uniform",
         null_log_hazards: Mapping[str, Sequence[Sequence[float]]] | None = None,
         objective: str = "piecewise_exponential",
+        censoring_weights: str = "none",
     ):
         super().__init__()
         boundaries = torch.as_tensor(interval_boundaries_days, dtype=torch.float32)
@@ -300,6 +301,15 @@ class PiecewiseExponentialCompetingRiskLoss(nn.Module):
         self.smoothness_weight = float(smoothness_weight)
         self.objective = str(objective).lower()
         self.require_sampling_weights = False
+        # Exploratory IPCW training (docs/IPCW_TRAINING_CHECK_20261129.md):
+        # per-(patient, horizon) weights 1/G(min(T,h)-) supplied by the data
+        # pipeline as ``horizon_weights``. Off by default; when off, the loss is
+        # computed by exactly the registered code path.
+        self.censoring_weights = str(censoring_weights or "none").lower()
+        if self.censoring_weights not in {"none", "ipcw"}:
+            raise ValueError("competing_risk.censoring_weights must be 'none' or 'ipcw'.")
+        if self.censoring_weights == "ipcw" and self.objective != "horizon_bce":
+            raise ValueError("Censoring weights are supported only for horizon BCE.")
         if self.objective not in {"piecewise_exponential", "horizon_bce"}:
             raise ValueError(
                 "competing_risk.objective must be 'piecewise_exponential' or "
@@ -504,8 +514,25 @@ class PiecewiseExponentialCompetingRiskLoss(nn.Module):
         cells = cls._horizon_bce_cells(cif, targets)
         if weights is None:
             return cells[known].mean()
-        weighted_known = known.to(cells) * weights[:, None]
+        # Per-patient weights (n,) or per-(patient, horizon) weights (n, H).
+        weighted_known = known.to(cells) * (weights if weights.ndim == 2 else weights[:, None])
         return (cells * weighted_known).sum() / weighted_known.sum()
+
+    @staticmethod
+    def _cell_weights(
+        weights: torch.Tensor | None,
+        horizon_weights: torch.Tensor | None,
+    ) -> torch.Tensor | None:
+        """Combine per-patient sampling weights with per-horizon censoring weights.
+
+        The two corrections are independent (oversampling vs. censoring), so
+        they multiply. ``None`` when neither is present (registered path).
+        """
+        if horizon_weights is None:
+            return weights
+        if weights is None:
+            return horizon_weights
+        return horizon_weights * weights[:, None]
 
     def forward(
         self,
@@ -570,6 +597,28 @@ class PiecewiseExponentialCompetingRiskLoss(nn.Module):
                     (torch.isfinite(weights) & (weights > 0)).all()
                 ):
                     raise ValueError("Sampling weights must be finite, positive, and batch-aligned")
+            censoring_weights = survival.get("horizon_weights")
+            if censoring_weights is not None:
+                if self.censoring_weights != "ipcw":
+                    raise ValueError(
+                        "Censoring horizon weights were supplied but "
+                        "competing_risk.censoring_weights is not 'ipcw'."
+                    )
+                censoring_weights = censoring_weights.to(
+                    device=log_hazards.device, dtype=torch.float32
+                )
+                if tuple(censoring_weights.shape) != (times.numel(), self.n_intervals - 1) or not bool(
+                    (torch.isfinite(censoring_weights) & (censoring_weights >= 0)).all()
+                ):
+                    raise ValueError(
+                        "Censoring horizon weights must be finite, non-negative and "
+                        "shaped (batch, horizons)."
+                    )
+            elif (
+                self.censoring_weights == "ipcw"
+                and self._curriculum_training
+            ):
+                raise ValueError("IPCW training requires per-horizon censoring weights")
             valid = torch.isfinite(times) & (times >= 0) & (events >= 0)
             if not valid.any():
                 continue
@@ -578,6 +627,8 @@ class PiecewiseExponentialCompetingRiskLoss(nn.Module):
             events = events[valid]
             if weights is not None:
                 weights = weights[valid]
+            if censoring_weights is not None:
+                censoring_weights = censoring_weights[valid]
             if name in self.no_competing_outcomes and bool((events == 2).any()):
                 raise ValueError(
                     f"Outcome {name!r} is configured without a competing cause "
@@ -593,8 +644,33 @@ class PiecewiseExponentialCompetingRiskLoss(nn.Module):
                 horizon_targets, horizon_known = self._horizon_targets(times, events)
                 if not bool(horizon_known.any()):
                     continue
+                if censoring_weights is not None and not bool(
+                    (censoring_weights[horizon_known] > 0).all()
+                ):
+                    raise ValueError(
+                        f"Censoring weights for {name!r} are zero for a known "
+                        "horizon label; the data pipeline and loss disagree."
+                    )
                 cif = self._horizon_cif(active_log_hazards, name)
-                if self.aggregation == "endpoint_group_macro":
+                if censoring_weights is not None:
+                    # IPCW path: self-normalised weighted mean within each
+                    # outcome-horizon, then the same horizon/group aggregation.
+                    cells = self._horizon_bce_cells(cif, horizon_targets)
+                    weighted_known = horizon_known.to(cells) * self._cell_weights(
+                        weights, censoring_weights
+                    )
+                    if self.aggregation == "endpoint_group_macro":
+                        counts = weighted_known.sum(dim=0)
+                        likelihood_loss = (
+                            (cells * weighted_known).sum(dim=0)[counts > 0]
+                            / counts[counts > 0]
+                        ).mean()
+                    else:
+                        likelihood_loss = self._masked_horizon_bce(
+                            cif, horizon_targets, horizon_known,
+                            self._cell_weights(weights, censoring_weights),
+                        )
+                elif self.aggregation == "endpoint_group_macro":
                     cells = self._horizon_bce_cells(cif, horizon_targets)
                     if weights is None:
                         counts = horizon_known.sum(dim=0)
@@ -631,7 +707,14 @@ class PiecewiseExponentialCompetingRiskLoss(nn.Module):
                     )
                     if bool(known_at_horizon.any()):
                         horizon_cells = cell_loss[known_at_horizon, horizon_index]
-                        if weights is None:
+                        if censoring_weights is not None:
+                            combined = self._cell_weights(weights, censoring_weights)
+                            censoring_weights_at = combined[known_at_horizon, horizon_index]
+                            horizon_loss = (
+                                (horizon_cells * censoring_weights_at).sum()
+                                / censoring_weights_at.sum()
+                            )
+                        elif weights is None:
                             horizon_loss = horizon_cells.mean()
                         else:
                             horizon_weights = weights[known_at_horizon]

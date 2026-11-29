@@ -90,7 +90,13 @@ def _concat(frames, columns):
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=columns)
 
 
-def run(input_dir: Path, config: dict, output_dir: Path, *, horizon_days=None):
+def run(input_dir: Path, config: dict, output_dir: Path, *, horizon_days=None,
+        completeness_policy: str = "exclude"):
+    """``completeness_policy``: ``exclude`` (prespecified) drops patient-outcome pairs that
+    fail the completeness check; ``include`` keeps every pair with a finite gap, so the
+    unattributed part appears as the numerical residual (sensitivity analysis)."""
+    if completeness_policy not in {"exclude", "include"}:
+        raise ValueError("completeness_policy must be 'exclude' or 'include'")
     run_info = json.loads((input_dir / "attribution_run.json").read_text())
     provisional = bool(config.get('allow_provisional_concepts')) and not config.get('concept_mapping_reviewed')
     if provisional and run_info.get('split') != 'tuning':
@@ -146,6 +152,10 @@ def run(input_dir: Path, config: dict, output_dir: Path, *, horizon_days=None):
     tolerance = run_info.get("tolerance", 0.05)
     passed = (patients.completeness_ok.astype(bool) if "completeness_ok" in patients
               else patients.completeness_gap.abs() <= tolerance)
+    if completeness_policy == "include":
+        import numpy as np
+        passed = pd.Series(np.isfinite(patients.completeness_gap.to_numpy(float)),
+                           index=patients.index)
     quality = patients.assign(completeness_ok=passed)
     quality.groupby(["column", "outcome"]).completeness_ok.agg(
         n="size", passed="sum").reset_index().to_csv(
@@ -300,6 +310,7 @@ def run(input_dir: Path, config: dict, output_dir: Path, *, horizon_days=None):
         "attribution_run_sha256": sha256(input_dir / "attribution_run.json"),
         "horizon_days": horizon,
         "mapping_status": mapping_status,
+        "completeness_policy": completeness_policy,
         "split": run_info.get("split"),
         "config_sha256": hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest(),
         "output_sha256": {p.name: sha256(p) for p in output_dir.glob("*.csv")},
@@ -316,12 +327,16 @@ def main():
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--allow-provisional-concepts", action="store_true",
                         help="Auditable proposed mappings for tuning only; never permits held-out summaries")
+    parser.add_argument("--completeness-policy", choices=("exclude", "include"),
+                        default="exclude",
+                        help="exclude (prespecified) or include pairs failing completeness")
     args = parser.parse_args()
     config = yaml.safe_load(args.config.read_text())
     if args.allow_provisional_concepts:
         config["allow_provisional_concepts"] = True
     print(json.dumps(run(args.input_dir, config, args.output_dir,
-                         horizon_days=args.horizon_days), indent=2))
+                         horizon_days=args.horizon_days,
+                         completeness_policy=args.completeness_policy), indent=2))
 
 
 if __name__ == "__main__":

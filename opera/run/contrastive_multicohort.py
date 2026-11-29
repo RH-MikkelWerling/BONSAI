@@ -19,6 +19,7 @@ from pathlib import Path
 
 import hydra
 import lightning as L
+import pandas as pd
 import torch
 from dotenv import load_dotenv
 from omegaconf import DictConfig, OmegaConf
@@ -566,8 +567,26 @@ def main(cfg: DictConfig) -> None:
         outcome_label_cache_dir=cfg.paths.get("outcome_label_cache_dir"),
         train_patient_fraction=float(cfg.training.get("train_patient_fraction", 1.0)),
         train_fraction_seed=int(cfg.training.get("train_fraction_seed", 0)),
+        **(
+            dict(
+                censoring_weights="ipcw",
+                censoring_horizons_days=list(
+                    competing_risk_config["interval_boundaries_days"]
+                ),
+                censoring_group_column=str(
+                    competing_risk_config.get("fine_column", "cohort_fine")
+                ),
+            )
+            if str(competing_risk_config.get("censoring_weights", "none")).lower() == "ipcw"
+            else {}
+        ),
     )
     data_module.setup("fit")
+    if data_module.censoring_weight_summary:
+        # Aggregate weight diagnostics (no patient rows): exploratory IPCW fits only.
+        pd.DataFrame(data_module.censoring_weight_summary).to_csv(
+            f"{model_save_dir}/censoring_weight_summary.csv", index=False
+        )
 
     if model.source_adapter_readout is not None:
         adapter_initialization = cfg.get("adapter_initialization", "shared_bce")

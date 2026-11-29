@@ -49,6 +49,11 @@ def validate_direct_cr_config(config: Mapping[str, Any]) -> None:
             "horizon_bce requires training.evaluation_horizons_days to exactly "
             "match competing_risk.interval_boundaries_days."
         )
+    censoring = str(competing.get("censoring_weights", "none")).lower()
+    if censoring not in {"none", "ipcw"}:
+        raise ValueError("competing_risk.censoring_weights must be none or ipcw.")
+    if censoring == "ipcw" and objective != "horizon_bce":
+        raise ValueError("IPCW censoring weights require horizon_bce.")
     sampling = dict(training.get("batch_sampling", {}))
     if sampling.get("type") == "ipw_event_horizon_bce":
         if objective != "horizon_bce":

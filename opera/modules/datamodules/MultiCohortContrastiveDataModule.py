@@ -462,8 +462,20 @@ class MultiCohortContrastiveDataModule(L.LightningDataModule):
         outcome_label_cache_dir: Optional[str] = None,
         train_patient_fraction: float = 1.0,
         train_fraction_seed: int = 0,
+        censoring_weights: str = "none",
+        censoring_horizons_days: Optional[list] = None,
+        censoring_group_column: str = "cohort_fine",
     ):
         super().__init__()
+        # Exploratory IPCW training (docs/IPCW_TRAINING_CHECK_20261129.md).
+        self.censoring_weights = str(censoring_weights or "none").lower()
+        if self.censoring_weights not in {"none", "ipcw"}:
+            raise ValueError("censoring_weights must be 'none' or 'ipcw'")
+        if self.censoring_weights == "ipcw" and not censoring_horizons_days:
+            raise ValueError("IPCW training needs the horizon grid")
+        self.censoring_horizons_days = [float(h) for h in (censoring_horizons_days or [])]
+        self.censoring_group_column = censoring_group_column
+        self.censoring_weight_summary = []
         if not 0 < float(train_patient_fraction) <= 1:
             raise ValueError("train_patient_fraction must be in (0, 1]")
         # Data-efficiency runs keep a fixed share of training patients; tuning
@@ -767,8 +779,51 @@ class MultiCohortContrastiveDataModule(L.LightningDataModule):
                 batch_size=self.batch_size,
             )
         )
+        if self.censoring_weights == "ipcw":
+            self._attach_censoring_weights(train_datasets, train_cohort_names)
         self._setup_train_sampling()
         print(f"Multi-cohort data setup seconds: {time.perf_counter() - setup_started:.1f}")
+
+    def _attach_censoring_weights(self, datasets, cohort_names) -> None:
+        """Per-(patient, horizon) IPCW weights on the training datasets only.
+
+        Kaplan-Meier censoring is estimated on training patients only, by
+        disease (``censoring_group_column`` of the membership file, the fine
+        disease used as the evaluation cell; the cohort if absent) and outcome,
+        mirroring the cif_ipcw evaluation, which estimates it by disease,
+        outcome and split. Tuning and held-out datasets get no weights, so the
+        validation loss and checkpoint selection are unchanged.
+        """
+        from opera.functional.ipcw import horizon_ipcw_weights, summarize_horizon_weights
+
+        self.censoring_weight_summary = []
+        for child, cohort_name in zip(datasets, cohort_names):
+            population = self._population_by_cohort.get(cohort_name)
+            column = self.censoring_group_column
+            fine = {}
+            if population is not None and column in population:
+                fine = dict(zip(population.subject_id, population[column]))
+            groups = np.asarray([
+                str(fine[s["subject_id"]]) if pd.notna(fine.get(s["subject_id"])) else str(cohort_name)
+                for s in child.subjects
+            ], dtype=object)
+            weights = {}
+            for name in child.outcome_names:
+                times, events = child.survival_arrays(name)
+                weights[name] = horizon_ipcw_weights(
+                    times, events, self.censoring_horizons_days, groups
+                ).astype(np.float32)
+                for group in sorted(set(groups)):
+                    rows = groups == group
+                    for index, horizon in enumerate(self.censoring_horizons_days):
+                        self.censoring_weight_summary.append({
+                            "cohort": cohort_name, "group": group, "outcome": name,
+                            "horizon_days": horizon,
+                            **summarize_horizon_weights(weights[name][rows, index]),
+                        })
+            child.censoring_weights = weights
+        print(f"IPCW training weights attached for {len(datasets)} training cohorts "
+              f"at horizons {self.censoring_horizons_days}")
 
     def _setup_train_sampling(self) -> None:
         sampler_type = str(self.batch_sampling.get("type", "event_aware")).lower()

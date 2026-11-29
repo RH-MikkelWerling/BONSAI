@@ -71,6 +71,9 @@ class ContrastiveDataset(Dataset):
         self.cohort_index = None if cohort_index is None else int(cohort_index)
         self.fine_index_by_subject = fine_index_by_subject
         self.sampling_weights = None
+        # Exploratory IPCW training only: {outcome: (n_subjects, horizons)}
+        # censoring weights, set by the data module on training datasets.
+        self.censoring_weights = None
         self._validate_shared_prediction_origins()
 
     def _validate_shared_prediction_origins(self) -> None:
@@ -156,8 +159,26 @@ class ContrastiveDataset(Dataset):
             subject["sampling_weight"] = torch.as_tensor(
                 self.sampling_weights[index], dtype=torch.float32
             )
+        if self.censoring_weights is not None:
+            for name in self.outcome_names:
+                subject[f"ipcw_{name}"] = torch.as_tensor(
+                    self.censoring_weights[name][index], dtype=torch.float32
+                )
 
         return subject
+
+    def survival_arrays(self, name: str):
+        """Times and event codes per subject exactly as ``__getitem__`` emits them."""
+        import numpy as np
+        records = self.outcome_dicts[name]
+        times = np.full(len(self.subjects), -1.0)
+        events = np.full(len(self.subjects), -1, dtype=int)
+        for index, subject in enumerate(self.subjects):
+            rec = records.get(subject["subject_id"])
+            if rec is not None:
+                times[index] = float(rec.get("time_days", -1.0))
+                events[index] = int(rec.get("event", int(rec["label"])))
+        return times, events
 
     def __len__(self):
         return len(self.subjects)

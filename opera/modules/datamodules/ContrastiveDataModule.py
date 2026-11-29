@@ -34,7 +34,9 @@ def contrastive_collate(batch):
     """
     base = dynamic_padding(batch)
 
-    for prefix in ("outcome_", "time_", "event_"):
+    # ``ipcw_<n>``: (horizons,) censoring weights per sample -> (batch, horizons);
+    # present only on training datasets of an IPCW fit.
+    for prefix in ("outcome_", "time_", "event_", "ipcw_"):
         keys = [k for k in batch[0] if k.startswith(prefix)]
         for k in keys:
             base[k] = torch.stack([sample[k] for sample in batch])

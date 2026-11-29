@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Dict
 
 import numpy as np
+import pandas as pd
 
 from opera.evaluation.metrics import _km_admin_censoring_fn, _km_censoring_fn
 
@@ -124,3 +125,62 @@ def attach_ipcw_weights(
     for subject_id, outcome in outcomes.items():
         outcome["ipcw_weight"] = float(ipcw_weights.get(subject_id, 0.0))
     return outcomes
+
+
+def horizon_ipcw_weights(times, events, horizons_days, groups=None) -> np.ndarray:
+    """Per-(patient, horizon) censoring weights for known-status horizon BCE.
+
+    Returns an ``(n, len(horizons_days))`` array: ``1 / G(min(T, h)-)`` for a
+    patient whose status at horizon ``h`` is known, and 0 otherwise. Status is
+    known exactly as in ``PiecewiseExponentialCompetingRiskLoss._horizon_targets``
+    and ``secondary_analysis.attach_ipcw_weights``: a primary event at or before
+    ``h``, a competing event at or before ``h`` (an observed control), or
+    follow-up reaching ``h``. ``G`` is the Kaplan-Meier survival of
+    administrative censoring (event code 0; events 1 and 2 are not censoring),
+    estimated within each ``groups`` value on the rows passed in, evaluated
+    just before the time and floored at 1e-6 -- the estimator of the paper's
+    ``cif_ipcw`` evaluation (``secondary_analysis._censoring_survival_before``,
+    equal to ``metrics._km_admin_censoring_fn``). No further truncation or
+    stabilisation is applied, as in evaluation; the loss self-normalises the
+    weights within each outcome and horizon. Rows with a missing or negative
+    time, or a negative event code, are ignored (weight 0) and do not enter G.
+    """
+    from opera.evaluation.secondary_analysis import _censoring_survival_before
+
+    times = np.asarray(times, dtype=float).reshape(-1)
+    events = np.asarray(events).astype(int).reshape(-1)
+    horizons = np.asarray(horizons_days, dtype=float).reshape(-1)
+    if times.shape != events.shape:
+        raise ValueError("times and events must align")
+    if horizons.size == 0 or np.any(horizons <= 0):
+        raise ValueError("Horizons must be positive")
+    groups = np.zeros(len(times), dtype=int) if groups is None else np.asarray(groups, dtype=object)
+    if len(groups) != len(times):
+        raise ValueError("groups must align with times")
+    weights = np.zeros((len(times), len(horizons)), dtype=float)
+    valid = np.isfinite(times) & (times >= 0) & (events >= 0)
+    for group in pd.unique(groups[valid]):
+        rows = np.flatnonzero(valid & (groups == group))
+        t, e = times[rows], events[rows]
+        before = _censoring_survival_before(t, e)
+        for index, horizon in enumerate(horizons):
+            positive = (e == 1) & (t <= horizon)
+            competing = (e == 2) & (t <= horizon)
+            known = positive | competing | (t >= horizon)
+            at = np.where(positive | competing, t, horizon)
+            column = np.zeros(len(rows))
+            column[known] = 1.0 / before(at[known])
+            weights[rows, index] = column
+    return weights
+
+
+def summarize_horizon_weights(weights, known=None) -> Dict[str, float]:
+    """Aggregate stability diagnostics for one column of horizon weights."""
+    values = np.asarray(weights, dtype=float)
+    used = values[values > 0] if known is None else values[np.asarray(known, bool)]
+    if not len(used):
+        return {"known_fraction": 0.0, "max_weight": float("nan"),
+                "mean_known_weight": float("nan"), "ess_fraction": float("nan")}
+    return {"known_fraction": float(len(used) / max(1, len(values))),
+            "max_weight": float(used.max()), "mean_known_weight": float(used.mean()),
+            "ess_fraction": float(used.sum() ** 2 / np.square(used).sum() / len(used))}

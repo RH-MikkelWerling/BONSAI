@@ -2186,6 +2186,9 @@ class OperaContrastiveModel(nn.Module):
                         "objective", "piecewise_exponential"
                     )
                 ),
+                censoring_weights=str(
+                    competing_risk_settings.get("censoring_weights", "none")
+                ),
             )
             outputs_per_outcome = 2 * self.competing_risk_loss.n_intervals
             head_mode = str(competing_risk_settings.get("head_mode", "linear"))

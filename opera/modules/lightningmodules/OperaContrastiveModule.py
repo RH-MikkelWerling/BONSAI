@@ -196,7 +196,8 @@ class OperaContrastiveModule(L.LightningModule):
         rng_states = []
         pooled_parts = []
         survival_parts = {
-            name: {"times": [], "events": [], "weights": []} for name in self.outcome_names
+            name: {"times": [], "events": [], "weights": [], "horizon_weights": []}
+            for name in self.outcome_names
         }
         subject_parts = []
         fine_parts = []
@@ -212,6 +213,10 @@ class OperaContrastiveModule(L.LightningModule):
                         survival_parts[name]["events"].append(survival[name]["events"])
                         if "weights" in survival[name]:
                             survival_parts[name]["weights"].append(survival[name]["weights"])
+                        if "horizon_weights" in survival[name]:
+                            survival_parts[name]["horizon_weights"].append(
+                                survival[name]["horizon_weights"]
+                            )
                 subject_parts.append(batch["subject_id"])
                 if self.model.source_adapter_readout is not None:
                     fine_parts.append(batch["cohort_fine_index"])
@@ -297,6 +302,10 @@ class OperaContrastiveModule(L.LightningModule):
                 }
                 if "sampling_weight" in batch:
                     outcome_survival[name]["weights"] = batch["sampling_weight"]
+                # Exploratory IPCW training: (batch, horizons) censoring weights,
+                # attached to training batches only by the data module.
+                if f"ipcw_{name}" in batch:
+                    outcome_survival[name]["horizon_weights"] = batch[f"ipcw_{name}"]
             elif label_key in batch:
                 # Fallback: binary label only — treat as event, time unknown
                 labels = batch[label_key]

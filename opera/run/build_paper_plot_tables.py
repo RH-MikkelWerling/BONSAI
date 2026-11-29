@@ -206,6 +206,24 @@ def calibration_tables(summary, reliability, metadata, *, seed=None):
     return out
 
 
+def reliability_by_model(reliability, metadata, models, *, seed=None, min_bin_count=1):
+    """Per-task probability bins under the analysis' own model ids.
+
+    ``calibration_tables`` maps models through MODEL_CODES (S_L -> S, J_L -> J)
+    and drops every id outside it, so R_EA, J_EA and XP never reach
+    reliability.csv. This keeps the requested ids unchanged (R_EA, J_EA, XP, X)
+    and suppresses bins with fewer than ``min_bin_count`` patients.
+    """
+    data = _select(reliability, seed=seed)
+    models = list(models)
+    data = data.loc[data.model.isin(models)].copy()
+    missing = sorted(set(models) - set(data.model))
+    if missing:
+        raise ValueError(f"No reliability bins for models: {missing}")
+    data = data.loc[pd.to_numeric(data.n).ge(min_bin_count)]
+    return to_display(_with_cells(data, metadata))
+
+
 # Model codes in estimates.csv -> short figure names.
 MODEL_NAMES = {"S_L": "S", "D_L": "D", "O_L": "O", "J_L": "J", "R_L": "R", "OPERA": "OPERA",
                "X": "X", "XR": "XR", "XP": "XP", "LR": "LR", "J_EA": "J_EA",
