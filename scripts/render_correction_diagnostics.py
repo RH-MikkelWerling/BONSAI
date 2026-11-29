@@ -16,11 +16,11 @@ def main():
     meta['outcomes']=[outcome_display_name(x) for x in meta['outcomes']]
     thesis_style()
     od.COMPONENT_STYLE.update({'isolated_global':('#2D3A8C','Global correction alone'),
-        'isolated_disease':('#3E8A84','Diagnosis correction alone'),
-        'isolated_outcome':('#B18B4D','Outcome correction alone'),
+        'isolated_own_disease':('#3E8A84','Diagnosis correction alone'),
+        'isolated_own_outcome':('#B18B4D','Outcome correction alone'),
         'projection_null':('#8A93A0','Unchanged shared representation: projection null')})
     for stem,keys in [('supp_correction_arrows_anchored',['total','reading','corrections']),
-                      ('supp_correction_sources',['isolated_global','isolated_disease','isolated_outcome']),
+                      ('supp_correction_sources',['isolated_global','isolated_own_disease','isolated_own_outcome']),
                       ('supp_correction_projection_null',['projection_null'])]:
         _save(od.figure_correction_arrows(arrows,density,meta,components=keys,arrow_scale=1),a.output/stem)
 

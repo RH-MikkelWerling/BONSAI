@@ -122,21 +122,25 @@ def _row_axis(ax, rows, labels, headers, *, show):
 
 def _stacked_shares(ax, table, rows, order, colors):
     values = table.pivot_table(index="outcome", columns="group", values="share")
+    # Display magnitude shares; preserve negative covariance using hatching.
+    values = values.reindex(columns=[n for n in order if n in values])
+    totals = values.abs().sum(axis=1).replace(0, np.nan)
+    values = values.div(totals, axis=0) * 100
     right = np.zeros(len(rows))
-    left = np.zeros(len(rows))
     present = [r for r in rows if r is not None and r in values.index]
-    for name in order:
-        if name not in values:
-            continue
-        column = values[name]
-        heights = np.array([100 * column.get(r, 0.0) if r is not None else 0.0 for r in rows])
+    for name in values:
+        heights = np.array([values[name].get(r, 0.0) if r is not None else 0.0 for r in rows])
         heights = np.nan_to_num(heights)
-        pos, neg = heights.clip(min=0), heights.clip(max=0)
-        ax.barh(range(len(rows)), pos, left=right, color=colors[name], height=0.78, lw=0.5, edgecolor="white")
-        ax.barh(range(len(rows)), neg, left=left, color=colors[name], height=0.78, lw=0.5, edgecolor="white")
-        right, left = right + pos, left + neg
-    ax.axvline(0, color=PALETTE["zero_line"], lw=0.6)
-    ax.set_xlim(min(0, left.min()) - 2, max(100, float(right.max())) + 2)
+        bars = ax.barh(range(len(rows)), np.abs(heights), left=right,
+                       color=colors[name], height=0.78, lw=0.5, edgecolor="white")
+        for bar, value in zip(bars, heights):
+            if value < 0:
+                bar.set_hatch("////")
+                bar.set_edgecolor(PALETTE["ink"])
+                bar.set_linewidth(0.3)
+        right += np.abs(heights)
+    ax.set_xlim(0, 100)
+    ax.set_xticks([0, 50, 100])
     ax.xaxis.tick_top()
     ax.tick_params(axis="x", labelsize=5.8, length=2)
     ax.grid(False)
@@ -154,8 +158,7 @@ def figure_attribution_atlas(variance_sources, variance_windows, concepts, *, do
     divided into the part carried by the timing of care, age and subtype alone
     (grey) and the parts carried by what was recorded, by source. B: the same
     division by time before treatment. C: how much each finding changes the
-    predicted log-odds among the patients who have it; boxed cells, with an
-    documented expected direction, are the planned checks, and
+    predicted log-odds among the patients who have it;
     dots mark 95% intervals that exclude zero.
     """
     from opera.interpretability.attribution_patterns import REFERENCE
@@ -186,8 +189,8 @@ def figure_attribution_atlas(variance_sources, variance_windows, concepts, *, do
                        for n, c in source_colors.items()],
               loc="upper left", bbox_to_anchor=(-0.02, -0.12 / height * 3), ncol=2,
               frameon=False, fontsize=6, handlelength=1.0, columnspacing=0.8,
-              title='Record source', title_fontsize=7)
-    ax.set_xlabel("Share of the differences in predicted risk (%)", fontsize=6)
+              title='Record source (hatched: counteracting)', title_fontsize=7)
+    ax.set_xlabel("Contribution magnitude (%)", fontsize=6)
     ax.xaxis.set_label_position("top")
 
     bx = fig.add_subplot(grid[1])
@@ -221,9 +224,6 @@ def figure_attribution_atlas(variance_sources, variance_windows, concepts, *, do
             if np.isfinite(row.lower_pp) and (row.lower_pp > 0 or row.upper_pp < 0):
                 cx.scatter(j, i, s=3, color="white", edgecolors=PALETTE["ink"],
                            linewidths=0.3, zorder=3)
-            if row.expected in ("+", "-"):
-                cx.add_patch(Rectangle((j - 0.48, i - 0.48), 0.96, 0.96, fill=False,
-                                       ec=PALETTE["ink"], lw=0.8, zorder=4))
         for index in headers:
             cx.axhspan(index - 0.5, index + 0.5, color="white", zorder=2, lw=0)
         cx.set_xticks(range(len(findings)), findings, fontsize=5.6, rotation=90)
@@ -566,7 +566,7 @@ def figure_patient_tracks(episodes, *, outcomes=None, scale="logit", mark=None):
     axis_height = height - 1.55  # inches
     _tracks(ax, episodes, outcomes, scale=scale, label_top=6, key=True,
             key_box=(0.42, -0.78 / axis_height, 0.58, 0.36 / axis_height))
-    ax.set_title('Synthetic patient illustration', loc='left', fontsize=TITLE_SIZE, pad=10)
+    # 29 Nov: no in-image title; the caption carries it.
     ax.set_xlabel("Time before the start of treatment", fontsize=7)
     watermark(fig, mark)
     return fig
@@ -590,7 +590,7 @@ def _cell_grid(ax, shape):
         spine.set_visible(False)
 
 
-def figure_attribution_main(variance_sources, concepts, restrictions, episodes, *,
+def figure_attribution_main(variance_sources, concepts, restrictions, episodes=None, *,
                             domains=None, mark=None):
     """Main text: the model relies on sensible findings, read per complication.
 
@@ -598,9 +598,7 @@ def figure_attribution_main(variance_sources, concepts, restrictions, episodes, 
     between patients carried by the timing of care alone (grey) and by each
     source of records. B: change in held-out AUC when the fitted model reads
     only part of the record (column headers: all outcomes). C: change in
-    predicted log-odds among the patients with each finding; boxed cells are
-    prespecified expected effects, solid where seen. D: one synthetic patient's
-    history read for three complications. Sienna and indigo mark effects
+    predicted log-odds among the patients with each finding. Sienna and indigo mark effects
     throughout; the other colours identify sources.
     """
     import yaml
@@ -621,13 +619,10 @@ def figure_attribution_main(variance_sources, concepts, restrictions, episodes, 
              if d in set(variance_sources.outcome.map(domains))]
     names = [SHORT_GROUP.get(d, d) for d in order]
     rows = np.arange(len(order))
-    # Wider than the original 7.2 in: at 7.2 the A/B headings and B column
-    # headers collide once the original's labels are kept legible.
-    fig = plt.figure(figsize=(8.8, 10.4))
-    outer = fig.add_gridspec(2, 1, height_ratios=[1.0, 0.62], hspace=0.3, left=0.135,
-                             right=0.885, top=0.815, bottom=0.085)
-    top = outer[0].subgridspec(1, 3, width_ratios=[0.85, 1.2, 2.3], wspace=0.06)
-    title_y = 0.99
+    fig = plt.figure(figsize=(11.5, 5.8))
+    top = fig.add_gridspec(1, 3, width_ratios=[1.05, 1.4, 2.8], wspace=0.07,
+                          left=0.155, right=0.97, top=0.64, bottom=0.23)
+    title_y = 0.98
 
     # A: sources of the differences between patients.
     ax = fig.add_subplot(top[0])
@@ -635,11 +630,19 @@ def figure_attribution_main(variance_sources, concepts, restrictions, episodes, 
         index="domain", columns="group", values="share").reindex(order) * 100
     colors = {REFERENCE: REFERENCE_COLOR,
               **{k: v for k, v in SOURCE_COLORS.items() if k != "Other"}}
+    shares = shares.reindex(columns=[n for n in colors if n in shares])
+    signed_shares = shares.div(shares.abs().sum(axis=1).replace(0, np.nan), axis=0) * 100
     left = np.zeros(len(order))
     for name, color in colors.items():
         if name in shares:
-            values = shares[name].fillna(0).clip(lower=0).to_numpy()
-            ax.barh(rows, values, left=left, color=color, height=0.8, lw=0.5, edgecolor="white")
+            signed = signed_shares[name].fillna(0).to_numpy()
+            values = np.abs(signed)
+            bars = ax.barh(rows, values, left=left, color=color, height=0.8, lw=0.5, edgecolor="white")
+            for bar, value in zip(bars, signed):
+                if value < 0:
+                    bar.set_hatch("////")
+                    bar.set_edgecolor(PALETTE["ink"])
+                    bar.set_linewidth(0.3)
             left += values
     ax.set_yticks(rows, names, fontsize=7)
     ax.set_ylim(len(order) - 0.5, -0.5)
@@ -647,7 +650,7 @@ def figure_attribution_main(variance_sources, concepts, restrictions, episodes, 
     ax.set_xticks([0, 50, 100])
     ax.tick_params(axis="x", labelsize=6.5, length=2)
     ax.tick_params(axis="y", length=0)
-    ax.set_xlabel("Share of the differences\nbetween patients (%)", fontsize=7)
+    ax.set_xlabel("Contribution magnitude (%)", fontsize=7)
     ax.grid(False)
     for spine in ("top", "right"):
         ax.spines[spine].set_visible(False)
@@ -698,14 +701,6 @@ def figure_attribution_main(variance_sources, concepts, restrictions, episodes, 
         len(findings)]
     for j in edges[1:-1]:
         cx.axvline(j - 0.5, color="white", lw=4)
-    expected = concepts.loc[concepts.expected.isin(["+", "-"])].assign(
-        domain=lambda d: d.outcome.map(domains))
-    for (domain, label), part in expected.groupby(["domain", "label"]):
-        if domain in order and label in findings:
-            seen = (part.verdict == "supported").mean() >= 0.5
-            cx.add_patch(Rectangle((findings.index(label) - 0.42, order.index(domain) - 0.42),
-                                   0.84, 0.84, fill=False, lw=1.0 if seen else 0.8,
-                                   ec=PALETTE["ink"], ls="-" if seen else (0, (2, 1.5))))
     cx.set_xticks(range(len(findings)), findings,
                   fontsize=6, rotation=90)
     cx.xaxis.tick_top()
@@ -728,45 +723,28 @@ def figure_attribution_main(variance_sources, concepts, restrictions, episodes, 
                                   solid_capstyle="butt", transform=fig.transFigure))
         # Source names already appear in the shared legend. In narrow groups,
         # repeated words collide; the matching colour rule identifies the span.
-    tested = concepts.loc[concepts.verdict.isin(["supported", "contradicted", "inconclusive"])]
-    supported = int((tested.verdict == "supported").sum())
     position = cx.get_position()
-    cax = fig.add_axes([position.x1 + 0.012, position.y0 + 0.15 * position.height,
-                        0.012, 0.7 * position.height])
-    bar = fig.colorbar(image, cax=cax)
+    cax = fig.add_axes([position.x0 + 0.18 * position.width, 0.12,
+                        0.64 * position.width, 0.018])
+    bar = fig.colorbar(image, cax=cax, orientation="horizontal")
     # Values are mean changes in log-odds (comparable across outcomes with
     # different base rates); labelled as the odds ratios they correspond to.
     bar.set_label("Odds ratio with the finding (model)", fontsize=6.4)
     bar.ax.tick_params(labelsize=5.8)
-    bar.ax.yaxis.set_major_locator(plt.MaxNLocator(5, symmetric=True))
-    bar.ax.yaxis.set_major_formatter(plt.FuncFormatter(
+    bar.ax.xaxis.set_major_locator(plt.MaxNLocator(5, symmetric=True))
+    bar.ax.xaxis.set_major_formatter(plt.FuncFormatter(
         lambda v, _: f"×{np.exp(v):.2f}"))
     bar.outline.set_visible(False)
-    cx.legend(handles=[Patch(fill=False, edgecolor=PALETTE["ink"], lw=1.0,
-                             label="Expected direction (analysis plan), seen"),
-                       Patch(fill=False, edgecolor=PALETTE["ink"], lw=0.8, ls=(0, (2, 1.5)),
-                             label="Expected direction, not seen")],
-              loc="upper left", bbox_to_anchor=(0.0, -0.01), ncol=2, frameon=False,
-              fontsize=6.4, handlelength=1.2, columnspacing=1.2)
-
-    for x0, letter, text in ((0.012, "A", "Sources of the differences"),
+    for x0, letter, text in ((ax.get_position().x0, "A", "Sources"),
                              (bx.get_position().x0, "B", "Inputs removed"),
-                             (cx.get_position().x0, "C", "Findings and the risks they raise")):
-        _fig_heading(fig, x0, title_y, letter, text)
+                             (cx.get_position().x0, "C", "Findings and predicted risks")):
+        heading_y = {"A": 0.70, "B": 0.76, "C": title_y}[letter]
+        _fig_heading(fig, x0, heading_y, letter, text)
     fig.legend(handles=[Patch(color=c, label="Timing of care alone" if n == REFERENCE else n)
                         for n, c in colors.items()],
-               loc="upper left", bbox_to_anchor=(0.012, title_y - 0.03), ncol=1,
+               loc="upper left", bbox_to_anchor=(0.155, 0.105), ncol=3,
                frameon=False, fontsize=6.2, handlelength=1.0, labelspacing=0.35)
 
-    # D: one patient's history read for three complications, full width.
-    dx = fig.add_subplot(outer[1])
-    outcomes_d = [o for o in ("overall_survival", "serious_infection_composite",
-                              "neutropenia_g3plus") if o in set(episodes.outcome)]
-    _tracks(dx, episodes, outcomes_d, scale="risk", label_top=6, size=1.2, levels=2,
-            key=True)
-    dx.set_xlabel("Time before the start of treatment", fontsize=7, loc="left")
-    _fig_heading(fig, 0.012, dx.get_position().y1 + 0.012, "D",
-                 "Synthetic patient illustration", va="bottom")
     fig.dropped_concepts = dropped
     watermark(fig, mark)
     return fig

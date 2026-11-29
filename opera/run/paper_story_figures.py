@@ -125,6 +125,13 @@ class Bundle:
         assert len(r) == 1, (contrast, stratum, value, len(r))
         return r.iloc[0]
 
+    def maybe_row(self, contrast, stratum="all_cells", value="all"):
+        """As row(), but None when the bundle has no such comparison (e.g. not yet in the
+        corrected release); figures then mark the point as pending."""
+        r = self.e[(self.e.contrast == contrast) & (self.e.stratum == stratum) & (self.e.stratum_value == value)]
+        assert len(r) <= 1, (contrast, stratum, value, len(r))
+        return r.iloc[0] if len(r) else None
+
     def by(self, contrast, stratum):
         return self.e[(self.e.contrast == contrast) & (self.e.stratum == stratum)].set_index("stratum_value")
 
@@ -148,7 +155,7 @@ class Bundle:
 STEPS = [  # (model, label, colour)
     ("S_L", "Single\ntask", S_COL),
     ("D_L", "Across\ndiseases", D_COL),
-    ("J_L", "Across\noutcomes", J_COL),
+    ("J_L", "Diseases and\noutcomes", J_COL),  # the joint model (29 Nov: was mislabelled "Across outcomes")
     ("J_E", "National\nencoder", NAT),
     ("J_EA", "Adapted\nencoder", ADAPT),
 ]
@@ -308,7 +315,9 @@ def fig4_population(b: Bundle, cells_path: Path, out: Path):
     # and carries its own y-axis; the limits stay common so the slopes compare fairly (18 Nov).
     panels = [("P1", "Sequence model", "pooled vs one model per task", D_COL),
               ("T7", "XGBoost", "pooled vs one model per task", XP_COL),
-              ("E3", "Sequence model", "adapted national vs cohort encoder", ADAPT)]
+              # 29 Nov: national vs cohort encoder (E1); the adapted-vs-cohort comparison (E3) has
+              # no corrected paired estimate, and the text reports the national step.
+              ("E1", "Sequence model", "national vs cohort encoder", NAT)]
     fig = plt.figure(figsize=(6.4, 2.95))
     g = fig.add_gridspec(1, 4, width_ratios=[1, 1, 0.10, 1], left=0.1, right=0.99, top=0.74, bottom=0.19,
                          wspace=0.30)
@@ -346,26 +355,26 @@ def supp_population_disease(b: Bundle, cells_path: Path, out: Path):
     where the 95% interval excludes zero, the estimate and interval in a column on the right."""
     cells = pd.read_csv(cells_path, low_memory=False)
     size = pf._support_totals(cells, "cohort", pf.ALL_HORIZONS).sort_values()
-    rows = b.by("E3", "cohort")
+    rows = b.by("E1", "cohort")  # 29 Nov: national vs cohort (no corrected E3); as Fig. 4C
     alias = {"Amyloidosis": "AMYLOIDOSIS", "Solitary plasmacytoma": "SolM", "Transformed FL": "TRANSFORMED_FL"}
     present = [d for d in size.index if alias.get(d, d) in rows.index]
-    overall = b.row("E3")
+    overall = b.row("E1")
     fig, ax = plt.subplots(figsize=(5.6, 5.6))
     fig.subplots_adjust(left=0.3, right=0.74, top=0.9, bottom=0.1)
     for i, d in enumerate(present):
         r = rows.loc[alias.get(d, d)]
         sure = bool(r.lower > 0 or r.upper < 0)
-        ax.plot([r.lower, r.upper], [i, i], color=lighten(ADAPT, 0.45), lw=2.0, solid_capstyle="round", zorder=2)
-        ax.scatter([r.gain], [i], marker="D", s=26, color=ADAPT if sure else "white",
-                   edgecolor="white" if sure else ADAPT, linewidth=1 if sure else 1.1, zorder=3)
+        ax.plot([r.lower, r.upper], [i, i], color=lighten(NAT, 0.45), lw=2.0, solid_capstyle="round", zorder=2)
+        ax.scatter([r.gain], [i], marker="D", s=26, color=NAT if sure else "white",
+                   edgecolor="white" if sure else NAT, linewidth=1 if sure else 1.1, zorder=3)
         ax.text(1.04, i, minus(f"{r.gain:+.3f}"), transform=ax.get_yaxis_transform(), ha="left", va="center",
                 fontsize=7.2, color=INK2 if sure else MUTED, fontweight="bold" if sure else "normal")
         ax.text(1.27, i, minus(f"({r.lower:.3f} to {r.upper:.3f})"), transform=ax.get_yaxis_transform(),
                 ha="left", va="center", fontsize=6.0, color=MUTED)
     ax.axvline(0, color=ZERO, lw=0.8, zorder=1)
-    ax.axvline(overall.gain, color=lighten(ADAPT, 0.6), lw=1.0, ls=(0, (3, 2)), zorder=1)
+    ax.axvline(overall.gain, color=lighten(NAT, 0.6), lw=1.0, ls=(0, (3, 2)), zorder=1)
     ax.annotate(minus(f"all diseases {overall.gain:+.3f}"), (overall.gain, -0.6), xytext=(3, 2),
-                textcoords="offset points", fontsize=6.8, color=ADAPT, style="italic", va="bottom")
+                textcoords="offset points", fontsize=6.8, color=NAT, style="italic", va="bottom")
     ax.set_yticks(range(len(present)), [f"{d} ({int(size[d]):,})" for d in present])
     ax.tick_params(axis="y", labelsize=7.4)
     ax.set_ylim(len(present) - 0.5, -1.2)
@@ -375,7 +384,7 @@ def supp_population_disease(b: Bundle, cells_path: Path, out: Path):
     ax.set_xlabel("Δ time-dependent AUC (95% CI)", fontsize=LABEL_SIZE)
     tidy(ax, grid="x")
     ax.spines["left"].set_visible(False)
-    ax.set_title("Adapted national vs cohort encoder, by disease", loc="left", fontsize=9.4, fontweight="bold",
+    ax.set_title("National vs cohort encoder, by disease", loc="left", fontsize=9.4, fontweight="bold",
                  pad=17, x=-0.6)
     ax.annotate("Joint models; training patients in brackets", xy=(-0.6, 1), xycoords="axes fraction",
                 xytext=(0, 4), textcoords="offset points", fontsize=7.6, color=MUTED, style="italic", va="bottom")
@@ -392,13 +401,19 @@ def fig5_specialise(b: Bundle, out: Path):
               (fig.add_subplot(g[0, 1]), "B", "The gap to pooled XGBoost", "OPERA minus pooled XGBoost",
                ["EXT_J_OA_OWN_L_VS_XP", "EXT_R_E_VS_XP", "EXT_R_EA_VS_XP"], SIENNA, "D", 2, 0.01)]
     for ax, letter, name, sub, contrasts, col, mk, digits, step in panels:
-        rows = [b.row(c) for c in contrasts]
+        rows = [b.maybe_row(c) for c in contrasts]
         x = [0, 1, 2]
-        ax.plot(x, [r.gain for r in rows], color=lighten(col, 0.55), lw=1.2, zorder=2)
-        for xi, r in zip(x, rows):
+        present = [(xi, r) for xi, r in zip(x, rows) if r is not None]
+        ax.plot([xi for xi, _ in present], [r.gain for _, r in present], color=lighten(col, 0.55), lw=1.2,
+                zorder=2, ls="-" if len(present) == len(rows) else (0, (2, 2)))
+        for xi, r in present:
             estimate(ax, xi, r.gain, r.lower, r.upper, col, marker=mk, size=38)
             ax.annotate(minus(f"{r.gain:+.3f}"), (xi, r.gain), xytext=(8, 0), textcoords="offset points",
                         va="center", fontsize=7.2, color=INK2)
+        for xi, r in zip(x, rows):
+            if r is None:
+                ax.text(xi, 0.12, "pending", transform=ax.get_xaxis_transform(), ha="center", va="center",
+                        fontsize=7, color=MUTED, style="italic")
         ax.axhline(0, color=ZERO, lw=0.8, zorder=1)
         ax.set_xticks(x, ["Cohort", "National", "Adapted"])
         ax.set_xlim(-0.35, 2.6)
@@ -408,7 +423,7 @@ def fig5_specialise(b: Bundle, out: Path):
         tidy(ax)
         title(ax, letter, name, sub)
     panels[0][0].set_ylabel("Δ time-dependent AUC (95% CI)", fontsize=LABEL_SIZE)
-    panels[1][0].set_ylim(-0.045, 0.006)
+    panels[1][0].set_ylim(-0.07, 0.006)  # corrected cohort OPERA − pooled XGBoost is −0.056
 
     cx = fig.add_subplot(g[1, :])
     rows = b.by("EXT_R_EA_VS_XP", "endpoint_group").sort_values("gain")
@@ -883,6 +898,22 @@ def supp_calibration(b: Bundle, out: Path, horizon=365):
     first.tick_params(axis="y", labelsize=7.8)
     first.set_ylim(len(order) - 0.5, -0.5)
 
+    if not (b.tables / "calibration.csv.gz").exists():
+        # 29 Nov: no corrected reliability bins for these models; keep the layout, mark pending.
+        for spec, letter, name in ((g[1, 0], "C", "Reliability"), (g[1, 1], "D", "Departure from ideal")):
+            ax = fig.add_subplot(spec)
+            ax.set_xticks([]); ax.set_yticks([])
+            for sp in ax.spines.values():
+                sp.set_visible(False)
+            ax.text(0.5, 0.5, "pending", transform=ax.transAxes, ha="center", va="center", fontsize=8,
+                    color=MUTED, style="italic")
+            title(ax, letter, name)
+        fig.legend(handles=[Line2D([], [], marker="D", ls="", color=col, markersize=5, label=lab)
+                            for _, lab, col in CAL_MODELS],
+                   loc="upper center", ncol=4, frameon=False, fontsize=7.6, bbox_to_anchor=(0.57, 0.995),
+                   handletextpad=0.3, columnspacing=1.4)
+        _save(fig, out / "supp_calibration")
+        return
     rel = _reliability(b.tables, [m for m, *_ in CAL_MODELS], horizon)
     top = float(max(rel.predicted.max(), rel.observed.max())) * 1.3
     low = float(min(rel.predicted.min(), rel.observed.min())) / 1.3
@@ -952,9 +983,7 @@ def supp_atlas_matrix(b: Bundle, out: Path, model="R_EA"):
     cb = fig.colorbar(im, cax=cax)
     cb.outline.set_visible(False)
     cb.set_label("Median time-dependent AUC", fontsize=LABEL_SIZE)
-    title(ax, "", "Adapted OPERA: held-out AUC by disease and outcome group",
-          "Median over outcomes and horizons in each tile; diseases by held-out size, smallest at top")
-    ax.set_title(ax.get_title(loc="left").strip(), loc="left", fontsize=9.6, fontweight="bold", pad=17)
+    # 29 Nov: no in-image title; the caption carries it.
     _save(fig, out / "supp_atlas_matrix")
 
 

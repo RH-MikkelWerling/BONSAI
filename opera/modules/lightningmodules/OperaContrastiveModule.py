@@ -697,10 +697,19 @@ class OperaContrastiveModule(L.LightningModule):
         encoder_params = []
         head_params = []
         adapter_params = []
+        # Opt-in (exploratory reading-gate check, 2026-11-29): the network names
+        # parameters, e.g. outcome-reading gates and queries, that get no decay.
+        no_decay_names = set(getattr(self.model, "no_weight_decay_parameter_names", ()) or ())
+        no_decay_params = []
         for name, param in self.model.named_parameters():
             if not param.requires_grad:
                 continue
-            if name.startswith("encoder."):
+            if name in no_decay_names:
+                if name.startswith("encoder."):
+                    raise ValueError("Weight-decay exemption is for head parameters only")
+                no_decay_params.append(param)
+                no_decay_names.discard(name)
+            elif name.startswith("encoder."):
                 encoder_params.append(param)
             elif self.adapter_optimizer_epsilon is not None and (
                 name.startswith("source_adapter_readout.")
@@ -711,7 +720,13 @@ class OperaContrastiveModule(L.LightningModule):
             else:
                 head_params.append(param)
 
+        if no_decay_names:
+            raise ValueError(f"Unknown or frozen no-weight-decay parameters: {sorted(no_decay_names)}")
         param_groups = [{"params": head_params, "lr": self.learning_rate}]
+        if no_decay_params:
+            param_groups.append(
+                {"params": no_decay_params, "lr": self.learning_rate, "weight_decay": 0.0}
+            )
         if self.adapter_optimizer_epsilon is not None:
             if len(adapter_params) < 2:
                 raise ValueError("Adapter epsilon requires both source down/up matrices")

@@ -52,6 +52,14 @@ def observed_factor(count, risk):
     return float(np.clip(np.sqrt(TARGET_EVENTS / max(median * risk, 1e-9)), 1.0, MAX_FACTOR))
 
 
+def _load_grid(path):
+    """Only the layers and columns the gallery draws, in compact dtypes: 69 full all-outcome
+    grids (with their support-band layer) would otherwise not fit comfortably in memory."""
+    grid = pd.read_csv(path, usecols=["layer", "ix", "iy", "value"],
+                       dtype={"layer": "category", "ix": "int32", "iy": "int32", "value": "float64"})
+    return grid.loc[grid.layer.isin(["count", "predicted", "mortality"])].reset_index(drop=True)
+
+
 def _crop(grids, margin=0.03):
     """One square frame around the occupied cells of every outcome (same frame on every page)."""
     occ = pd.concat([g.loc[g.layer.eq("count"), ["ix", "iy"]] for g in grids])
@@ -82,7 +90,7 @@ def main():
     domains = od._domain_order()
     meta["d"] = meta.domain.map({d: i for i, d in enumerate(domains)}).fillna(len(domains))
     meta = meta.sort_values(["d", "label"]).reset_index(drop=True)
-    grids = {r.file: pd.read_csv(a.grids / r.file) for r in meta.itertuples()}
+    grids = {r.file: _load_grid(a.grids / r.file) for r in meta.itertuples()}
     frame = _crop(list(grids.values()))
     cmap = plt.get_cmap("plasma").copy()
     cmap.set_bad((1, 1, 1, 0))

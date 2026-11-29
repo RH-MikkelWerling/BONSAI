@@ -14,6 +14,8 @@ def main():
     p.add_argument('--device', default='auto')
     p.add_argument('--expected-patients', type=int, default=6446)
     p.add_argument('--max-new-patients', type=int, default=0, help='0: entire held-out split; otherwise resumable pilot')
+    p.add_argument('--fit-manifest', type=Path, help='JSON with a "fit" identity (default: final interpretation R_EA)')
+    p.add_argument('--expected-model', default='R_EA', help='Model alias the fit identity must name')
     a = p.parse_args()
     if a.max_new_patients < 0 or a.expected_patients < 20:
         raise ValueError('Invalid patient limits')
@@ -43,9 +45,10 @@ def main():
     with claim(out/'.lock') as owned:
         if not owned:
             raise RuntimeError('Another attention exporter owns this output')
-        fit = json.loads((root/'final_interpretation/interpretation_manifest.json').read_text())['fit']
-        if fit['model'] != 'R_EA' or fit['split'] != 'held_out':
-            raise ValueError('Expected final adapted OPERA held-out identity')
+        source = a.fit_manifest or root/'final_interpretation/interpretation_manifest.json'
+        fit = json.loads(Path(source).read_text())['fit']
+        if fit['model'] != a.expected_model or fit['split'] != 'held_out':
+            raise ValueError(f'Expected {a.expected_model} held-out identity')
         config, checkpoint_path = Path(fit['config']), Path(fit['checkpoint'])
         if digest(config) != fit['config_sha256'] or digest(checkpoint_path) != fit['checkpoint_sha256']:
             raise ValueError('Final-model identity changed')

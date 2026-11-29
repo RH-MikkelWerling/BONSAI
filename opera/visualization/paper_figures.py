@@ -5537,7 +5537,7 @@ def figure_attribution_structure(similarity, restrictions=None, *, outcome_restr
                   domains=domains, mark=mark)
 
 
-def figure_attribution_main(variance_sources, concepts, restrictions, episodes, *,
+def figure_attribution_main(variance_sources, concepts, restrictions, episodes=None, *,
                             domains=None, mark=None):
     from opera.visualization.attribution_overview import figure_attribution_main as render
     return render(variance_sources, concepts, restrictions, episodes, domains=domains,

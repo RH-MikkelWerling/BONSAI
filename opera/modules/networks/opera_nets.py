@@ -257,15 +257,27 @@ class OutcomeAttentionReadout(nn.Module):
         num_heads: int = 8,
         dropout: float = 0.1,
         query_rank: int = 0,
+        gate_init: float = 0.0,
+        query_init_std: float = 0.02,
     ):
         super().__init__()
         if hidden_size % num_heads:
             raise ValueError("Outcome-attention heads must divide the encoder hidden size.")
         if query_rank < 0:
             raise ValueError("query_rank must be nonnegative.")
+        gate_init, query_init_std = float(gate_init), float(query_init_std)
+        if not math.isfinite(gate_init):
+            raise ValueError("outcome_attention_gate_init must be finite.")
+        if not (math.isfinite(query_init_std) and query_init_std > 0):
+            raise ValueError("outcome_attention_query_init_std must be positive.")
+        if query_rank and query_init_std != 0.02:
+            raise ValueError("outcome_attention_query_init_std applies to free queries (query_rank 0) only.")
         self.outcome_names = list(outcome_names)
         self.queries = nn.Parameter(torch.empty(len(outcome_names), hidden_size))
-        nn.init.normal_(self.queries, mean=0.0, std=0.02)
+        # Exploratory reading-gate check (2026-11-29): the scale is opt-in. A
+        # normal draw consumes the same random numbers whatever its std, so the
+        # initialisation stream of every later parameter is unchanged.
+        nn.init.normal_(self.queries, mean=0.0, std=query_init_std)
         # Stage 9 (2026-11-01): outcomes tied through a shared query basis. Each
         # outcome's query is a combination of ``query_rank`` shared basis queries
         # plus its own deviation (``queries``, then started at zero), so outcomes
@@ -287,7 +299,16 @@ class OutcomeAttentionReadout(nn.Module):
             batch_first=True,
         )
         self.dropout = nn.Dropout(dropout)
-        self.residual_gates = nn.Parameter(torch.zeros(len(outcome_names)))
+        # Raw gate value; the residual weight is tanh(gate). The default 0 keeps
+        # the closed-gate start; e.g. atanh(0.5) opens it to tanh(gate)=0.5.
+        self.residual_gates = nn.Parameter(torch.full((len(outcome_names),), gate_init))
+
+    def no_weight_decay_parameter_names(self) -> List[str]:
+        """Local names of the outcome-specific reading's gates and queries."""
+        names = ["residual_gates", "queries"]
+        if self.query_basis is not None:
+            names += ["query_basis", "query_coefficients"]
+        return names
 
     def forward(
         self,
@@ -1876,9 +1897,18 @@ class OperaContrastiveModel(nn.Module):
                 "'source_anchored_adapters', or 'unanchored_adapters'."
             )
         self.outcome_attention_readout = None
+        # Full parameter names placed in a weight_decay=0 AdamW group (opt-in).
+        self.no_weight_decay_parameter_names = ()
         self.prototype_condition = "cohort"
         self.attention_own_corrections = None
         self.source_adapter_readout = None
+        reading_options = {"outcome_attention_gate_init": 0.0,
+                           "outcome_attention_query_init_std": 0.02,
+                           "outcome_attention_no_weight_decay": False}
+        if self.outcome_readout_mode != "outcome_attention" and any(
+                key in competing_risk_settings and competing_risk_settings[key] != default
+                for key, default in reading_options.items()):
+            raise ValueError("Outcome-attention reading options require readout_mode='outcome_attention'.")
         if self.outcome_readout_mode in {"source_anchored_adapters", "unanchored_adapters"}:
             from opera.modules.networks.source_anchored_readout import SourceAnchoredReadout
 
@@ -1967,7 +1997,17 @@ class OperaContrastiveModel(nn.Module):
                         competing_risk_settings.get("outcome_attention_dropout", 0.1)
                     ),
                     query_rank=int(competing_risk_settings.get("outcome_attention_query_rank", 0)),
+                    gate_init=float(competing_risk_settings.get("outcome_attention_gate_init", 0.0)),
+                    query_init_std=float(
+                        competing_risk_settings.get("outcome_attention_query_init_std", 0.02)
+                    ),
                 )
+                if bool(competing_risk_settings.get("outcome_attention_no_weight_decay", False)):
+                    # Read by OperaContrastiveModule.configure_optimizers.
+                    self.no_weight_decay_parameter_names = tuple(
+                        f"outcome_attention_readout.{name}"
+                        for name in self.outcome_attention_readout.no_weight_decay_parameter_names()
+                    )
             elif self.outcome_readout_mode == "shared_attention_prototypes":
                 self.outcome_attention_readout = SharedAttentionPrototypeReadout(
                     hidden_size,

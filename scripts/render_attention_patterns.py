@@ -27,7 +27,7 @@ def main():
                               ('centred_attention_cosine','Similarity of departures from uniform attention',True)]:
         matrix=pd.read_csv(a.inputs/(key+'.csv'),index_col=0)
         fig=plt.figure(figsize=(7.2,7.2))
-        ax=fig.add_axes([.24,.19,.62,.62]);cax=fig.add_axes([.41,.085,.3,.012])
+        ax=fig.add_axes([.24,.19,.62,.62]);cax=fig.add_axes([.41,.13,.3,.012])
         image=od._taxonomy_heatmap(ax,matrix,groups,order=order,label_fn=od._outcome_label,
             group_label=od._short_domain,fontsize=4.6,
             cmap=od.SIMILARITY_CMAP if centred else 'YlGnBu')

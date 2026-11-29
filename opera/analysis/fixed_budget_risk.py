@@ -406,7 +406,7 @@ def plot_summary(summary, output, share):
                               else 'Mean fraction of events captured (95% CI)')
                 ax.grid(axis='x', alpha=.2)
         axes[0, 0].legend(fontsize=8)
-        fig.suptitle(f'Exploratory fixed-budget stratification — {split}, seed {seed}')
+        # 29 Nov: no in-image title; the paper caption carries it.
         for suffix in ['pdf', 'png']:
             fig.savefig(output / f'fixed_budget_{split}_seed{int(seed)}.{suffix}', dpi=180)
         plt.close(fig)

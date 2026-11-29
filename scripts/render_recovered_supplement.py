@@ -179,6 +179,48 @@ def task_organisation_v2(root: Path, out: Path):
     _save(fig, out / "supp_task_organisation")
 
 
+def task_organisation_corrections(root: Path, out: Path):
+    """Corrections only (29 Nov): A outcomes' own corrections, B diagnoses' own corrections, one
+    scale. The outcome-query panel is left out while the reading is nearly switched off (gates
+    ~0.03, near-uniform attention); restore task_organisation_v2 if a refit makes it active."""
+    ts = root / "task_structure_R_EA"
+    outcomes = pd.read_csv(ts / "outcome_specialisation.csv")
+    diseases = pd.read_csv(ts / "disease_specialisation.csv")
+    summary = json.loads((ts / "task_structure_summary.json").read_text())
+    corrections = _read_square(ts, "outcome_correction_similarity.csv")
+    disease_sim = _read_square(ts, "disease_correction_similarity.csv")
+    family = pd.Series(od._mapping(outcomes, "outcome", "endpoint_family"), dtype=object)
+    lineage = pd.Series(od._mapping(diseases, "disease", "lineage"), dtype=object)
+    order = od._within_group_order(corrections, family, od._domain_order())
+    disease_order = od._within_group_order(disease_sim, lineage, od._lineage_order())
+    limit = _limit(corrections, disease_sim)
+    width, size, small = 7.2, 4.25, 2.9
+    height = 0.42 + size + 1.05 + 0.45 + small + 0.75
+    fig = plt.figure(figsize=(width, height))
+    top = lambda inches: 1 - inches / height  # noqa: E731
+    a = fig.add_axes([1.6 / width, top(0.42 + size), size / width, size / height])
+    lower = 0.42 + size + 1.05 + 0.45 + small
+    b = fig.add_axes([2.25 / width, top(lower), small / width, small / height])
+    cax = fig.add_axes([(1.6 + (size - 1.9) / 2) / width, top(0.42 + size + 0.62), 1.9 / width, 0.07 / height])
+    image = od._taxonomy_heatmap(a, corrections, family, order=order, label_fn=od._outcome_label,
+                                 group_label=od._short_domain, limit=limit, group_names="right",
+                                 fontsize=4.6, cmap=od.CORRECTION_SIMILARITY_CMAP)
+    od._panel_title(a, "A", "How outcomes are corrected", fontsize=9.5)
+    od._stat_line(a, summary.get("outcome_correction_similarity"), "domain")
+    od._taxonomy_heatmap(b, disease_sim, lineage, order=disease_order, label_fn=od._disease_label,
+                         group_label=od._lineage_label, limit=limit, group_names="right", fontsize=5.4,
+                         cmap=od.CORRECTION_SIMILARITY_CMAP)
+    od._panel_title(b, "B", "How diagnoses are corrected", fontsize=9.5)
+    od._stat_line(b, summary.get("disease_correction_similarity"), "group")
+    bar = fig.colorbar(image, cax=cax, orientation="horizontal")
+    bar.set_label("Cosine similarity of correction maps (A, B)", fontsize=7.2)
+    bar.ax.tick_params(labelsize=6.5)
+    bar.outline.set_visible(False)
+    bar.set_ticks([-image.norm.vmax, 0, image.norm.vmax])
+    bar.ax.set_xticklabels([f"{-image.norm.vmax:.2f}".replace("-", "\u2212"), "0", f"{image.norm.vmax:.2f}"])
+    _save(fig, out / "supp_task_organisation")
+
+
 def disease_map(root: Path, out: Path):
     """Average-linkage tree of the diagnoses by similarity of their learned corrections."""
     from scipy.cluster.hierarchy import dendrogram, linkage
@@ -277,7 +319,8 @@ def main():
     setup_style()
     thesis_style()
     jobs = {"atlas": atlas, "strategy": strategy, "rescue": rescue, "task_structure": task_structure,
-            "task_organisation_v2": task_organisation_v2, "disease_map": disease_map,
+            "task_organisation_v2": task_organisation_v2,
+            "task_organisation_corrections": task_organisation_corrections, "disease_map": disease_map,
             "correction_value": correction_value}
     for name, job in jobs.items():
         if not a.only or name in a.only:
