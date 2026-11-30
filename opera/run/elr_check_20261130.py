@@ -1,4 +1,4 @@
-"""Encoder learning-rate sensitivity on corrected forecasts (30 Nov 2026); no training or inference.
+"""Encoder learning-rate sensitivity on corrected forecasts (30 Nov 2026).
 
 The cohort-encoder fits fine-tuned the encoder at 0.05 x the head's learning
 rate and the national/adapted fits at 0.1 x. The corrected release already holds
@@ -13,15 +13,25 @@ registered recipe ``analyses/paper_registered_00/analysis.yaml`` (seed 42,
 held-out and tuning). The paired patient bootstrap runs through the corrected
 results machinery (``cutoff_recovery_results.run_analysis``). Only aggregates
 are packaged. The contrasts are not in scope 00 itself because the registered
-recovery deferred the historical design search that carries ENCODER_LR.
+recovery deferred the historical design search that carries ENCODER_LR, and with
+it the two full-rate fits: they are queued in the recovery plan (corrected recipe,
+2022 cutoff) but were never run. ``fit --model M`` runs one of them through the
+normal claim/receipt path (``cutoff_recovery_worker one-job``); ``prepare`` then
+takes the primary twins from scope 00 and the full-rate forecasts from their
+completion receipts.
 
+    python -m opera.run.elr_check_20261130 fit --model J_ELR10_L        (GPU)
     python -m opera.run.elr_check_20261130 prepare|results|status|package
 """
 import argparse
 import copy
 import csv
 import json
+import os
 from pathlib import Path
+import socket
+import subprocess
+import sys
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from opera.run.cutoff_recovery_worker import read
@@ -32,6 +42,8 @@ SOURCE_SCOPE = 'paper_registered_00'
 CONTRASTS = {'ELR_J': 'gain(J_ELR10_L,J_L)',
              'ELR_OAOWN': 'gain(J_OA_OWN_ELR10_L,J_OA_OWN_L)'}
 MODELS = ('J_L', 'J_ELR10_L', 'J_OA_OWN_L', 'J_OA_OWN_ELR10_L')
+# Full-rate fit -> its primary twin, whose scope-00 declaration is the template.
+QUEUED = {'J_ELR10_L': 'J_L', 'J_OA_OWN_ELR10_L': 'J_OA_OWN_L'}
 SPLITS = ('held_out', 'tuning')
 SCOPE = 'Exploratory encoder learning-rate sensitivity on corrected forecasts; no primary alias changes'
 
@@ -46,15 +58,68 @@ def _names(artifact):
     return names | {n + '_L' for n in names if not n.endswith('_L')}
 
 
-def select_artifacts(config):
+def queued_job(root, model):
+    """The seed-42 recovery job for a full-rate fit (exactly one)."""
+    plan = read(Path(root)/'queue_plan.yaml')
+    hits = [(d, j) for d, j in plan['jobs'].items()
+            if model in j['models'] and int(j['row'].get('seed', 42)) == 42]
+    if len(hits) != 1:
+        raise ValueError(f'Expected one seed-42 recovery job for {model}, found {len(hits)}')
+    return hits[0]
+
+
+def fit(root, model):
+    """Run one deferred full-rate fit through the normal claim/receipt path."""
+    from opera.run.cutoff_recovery_worker import completed
+    from opera.run.paper_worker import Claim
+    if model not in QUEUED:
+        raise ValueError(f'fit takes one of {sorted(QUEUED)}')
+    root = Path(root).resolve()
+    digest, job = queued_job(root, model)
+    if completed(root, digest, job):
+        return dict(model=model, job=digest, status='already_complete')
+    run = root/'neural_runs'/job['row']['run_directory']
+    run.mkdir(parents=True, exist_ok=True)
+    claim = Claim(run, f'{socket.gethostname()}-{os.getpid()}', 60)
+    if not claim.acquire():
+        return dict(model=model, job=digest, status='claimed_elsewhere')
+    try:
+        with (run/'recovery_job.log').open('a') as log:
+            subprocess.run([sys.executable, '-u', '-m', 'opera.run.cutoff_recovery_worker', 'one-job',
+                            '--root', str(root), '--job', digest],
+                           stdout=log, stderr=subprocess.STDOUT, check=True)
+        if not completed(root, digest, job):
+            raise RuntimeError(f'{model} exited without a verified completion receipt; see {run}/recovery_job.log')
+    finally:
+        claim.release()
+    return dict(model=model, job=digest, status='evaluated', log=str(run/'recovery_job.log'))
+
+
+def _queued_artifact(root, model, split, template):
+    """Declaration for a full-rate forecast from its completion receipt (scope-00 twin as template)."""
+    from opera.run.cutoff_recovery_worker import completed
+    digest, job = queued_job(root, model)
+    if not completed(root, digest, job):
+        raise ValueError(f'{model} has no verified completion receipt yet; run `fit --model {model}` first')
+    path = Path(root)/'predictions'/job['row']['run_directory']/split/'direct_cr_predictions.parquet'
+    receipt = json.loads((Path(root)/'completed'/f'{digest}.json').read_text())
+    if str(path) not in {f['path'] for f in receipt['files']}:
+        raise ValueError(f'{path} is not in the completion receipt of {model}')
+    item = copy.deepcopy(template)
+    item.pop('model_alias', None)
+    item.update(model=model, path=str(path), format='direct_cif', cohort_from_metadata=True,
+                _source='recovery_receipt')
+    return item
+
+
+def select_artifacts(config, root):
     """Seed-42 held-out and tuning declarations of the four models; fail if any is absent.
 
-    Scope 00 can declare a model under an alias (``model_alias``) or without the ``_L``
-    suffix; such declarations are accepted and renamed to the canonical model, but each
-    model and split must resolve to exactly one forecast file.
+    The primary twins come from scope 00 (by model or alias, exactly one file each);
+    the full-rate fits from their recovery completion receipts.
     """
-    chosen, missing, ambiguous = [], [], []
-    for model in MODELS:
+    chosen, missing, ambiguous, twins = [], [], [], {}
+    for model in [m for m in MODELS if m not in QUEUED]:
         for split in SPLITS:
             found = {}
             for a in config['artifacts']:
@@ -69,22 +134,30 @@ def select_artifacts(config):
                 item = copy.deepcopy(next(iter(found.values())))
                 item['model'] = model
                 item.pop('model_alias', None)
+                item['_source'] = SOURCE_SCOPE
+                twins[(model, split)] = item
                 chosen.append(item)
     if missing or ambiguous:
-        near = sorted({f"{a.get('model')}|{a.get('model_alias')}" for a in config['artifacts']
-                       if 'ELR' in str(a.get('model')) + str(a.get('model_alias'))})
-        raise ValueError(f'{SOURCE_SCOPE}: missing {missing}; ambiguous {ambiguous}; '
-                         f'ELR declarations present (model|alias): {near}')
+        raise ValueError(f'{SOURCE_SCOPE}: missing {missing}; ambiguous {ambiguous}')
+    for model, twin in QUEUED.items():
+        for split in SPLITS:
+            chosen.append(_queued_artifact(root, model, split, twins[(twin, split)]))
     absent = [a['path'] for a in chosen if not Path(a['path']).is_file()]
     if absent:
         raise FileNotFoundError(f'{len(absent)} forecast files absent, e.g. {absent[0]}')
     return chosen
 
 
+
+
 def check_registered(root, artifacts, config):
-    """The forecasts must be the corrected ones scope 00 analysed (same paths and hashes)."""
+    """Scope-00 forecasts must be the corrected ones scope 00 analysed (same paths and hashes).
+
+    Full-rate forecasts were checked against their recovery receipts in select_artifacts.
+    """
+    artifacts = [a for a in artifacts if a.get('_source') == SOURCE_SCOPE]
     touched = set(config.get('contrast_touch_models') or [])
-    stale = [m for m in MODELS if m not in touched]
+    stale = [a['model'] for a in artifacts if a['model'] not in touched]
     if stale:
         raise ValueError(f'{SOURCE_SCOPE} did not refresh {stale}; these may be uncorrected forecasts')
     manifest_path = root/'analyses'/SOURCE_SCOPE/'results/analysis_manifest.json'
@@ -106,8 +179,10 @@ def prepare(root):
     if not source.is_file():
         raise FileNotFoundError(source)
     config = read(source)
-    artifacts = select_artifacts(config)
+    artifacts = select_artifacts(config, root)
     checked = check_registered(root, artifacts, config)
+    for a in artifacts:
+        a.pop('_source', None)
     if int(config.get('bootstrap_replicates', 1000)) != 1000:
         raise ValueError('Registered contrasts use B=1000 paired patient replicates')
     base = directory(root)
@@ -189,10 +264,13 @@ def main():
     from dotenv import load_dotenv
     load_dotenv()
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('stage', choices=['prepare', 'results', 'status', 'package'])
+    p.add_argument('stage', choices=['fit', 'prepare', 'results', 'status', 'package'])
     p.add_argument('--root', type=Path, default=Path('data/cutoff_recovery_20261121'))
+    p.add_argument('--model', help='fit: J_ELR10_L or J_OA_OWN_ELR10_L')
     a = p.parse_args()
-    if a.stage == 'prepare':
+    if a.stage == 'fit':
+        print(json.dumps(fit(a.root, a.model), indent=2), flush=True)
+    elif a.stage == 'prepare':
         print(json.dumps(prepare(a.root), indent=2, default=str))
     elif a.stage == 'results':
         results(a.root)
