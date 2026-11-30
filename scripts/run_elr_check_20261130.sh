@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SUPERSEDED (30 Nov 2026) by scripts/run_lr_matched_check_20261130.sh (matched 0.1 x refit).
 # Encoder learning-rate sensitivity (ELR_J, ELR_OAOWN) on corrected forecasts. `fit` trains one
 # deferred full-rate cohort fit (GPU) through the recovery queue's claim/receipt path; the other
 # stages are CPU only. Never changes registered fits or the lock; never submits jobs.

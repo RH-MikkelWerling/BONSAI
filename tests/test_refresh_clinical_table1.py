@@ -53,6 +53,16 @@ def test_final_population_and_count_explanation(tmp_path):
     original_frame=pd.read_csv(original)
     pd.testing.assert_frame_equal(updated.loc[stable].reset_index(drop=True),
         original_frame.loc[~original_frame.variable.isin(CLINICAL|{'PS','ps','performance_status'})].reset_index(drop=True))
+    # Explicit same-date conflict retains the patient but clears existing PS.
+    pd.DataFrame({'subject_id':['a'],'PS':[float('nan')],
+                  'quality_registry_ps_conflict':[True]}).to_parquet(quality,index=False)
+    ambiguous, conflict_report = refresh(original,prepared,tmp_path/'lyfo.parquet',source,
+                                        tmp_path/'conflict_out',quality)
+    assert conflict_report['final_patients'] == 1
+    assert conflict_report['performance_status']['patients_with_unresolved_ps_conflict'] == 1
+    ambiguous_ps = ambiguous.loc[ambiguous.variable.eq('performance_status')]
+    assert (ambiguous_ps.category.eq('Not recorded') & ambiguous_ps['count'].eq(1)).any()
+    assert not ((ambiguous_ps.category.eq('0–1')) & ambiguous_ps['count'].eq(1)).any()
     pd.DataFrame({'subject_id':['b'],'PS':[3]}).to_parquet(quality,index=False)
     with pytest.raises(ValueError,match='outside the frozen'):
         refresh(original,prepared,tmp_path/'lyfo.parquet',source,tmp_path/'outside',quality)

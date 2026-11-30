@@ -79,3 +79,16 @@ def test_task_matrices_share_the_colour_scale_of_their_single_colourbar():
     assert first.norm.vmax == second.norm.vmax == .8
     np.testing.assert_allclose(first.cmap(first.norm(.2)), second.cmap(second.norm(.2)))
     plt.close(fig)
+
+
+def test_query_provenance_distinguishes_basis_from_residual_and_bias():
+    from opera.run.export_opera_task_structure import query_architecture
+    state = _state()
+    hp = {'model_init_config': {'competing_risk_config': {'outcome_attention_query_rank': 2}}}
+    state['outcome_attention_readout.query_basis'] = torch.ones(2, 16)
+    state['outcome_attention_readout.attention.in_proj_bias'] = torch.zeros(48)
+    result = query_architecture(state, hp)
+    assert result['configured_query_rank'] == result['state_query_basis_rank'] == 2
+    assert result['in_proj_bias_present']
+    assert result['query_residual_frobenius_norm'] > 0
+    assert 'not a hard rank bound' in result['interpretation']

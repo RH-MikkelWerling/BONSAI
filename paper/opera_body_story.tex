@@ -1,0 +1,785 @@
+% \resultpct{<code>_better}: the "k of n" macro as a rounded percentage.
+\ExplSyntaxOn
+\NewDocumentCommand{\resultpct}{m}{
+  \cs_if_exist:cTF {opera@res@#1}
+    {
+      \tl_set:Nx \l_tmpa_tl { \use:c {opera@res@#1} }
+      \tl_remove_all:Nn \l_tmpa_tl {,}
+      \seq_set_split:NnV \l_tmpa_seq {of} \l_tmpa_tl
+      \resultstyle{ \fp_eval:n { round(100 * (\seq_item:Nn \l_tmpa_seq {1})
+        / (\seq_item:Nn \l_tmpa_seq {2}), 0) } \% }
+    }
+    { \placeholder{X\%} }
+}
+\ExplSyntaxOff
+
+% OPERA manuscript body, consolidated edition (30 October 2026).
+% Voice and structure of opera_body.tex (rehearsal review of 29 October), held
+% to the Lancet Digital Health rules: Summary <= 300 words in five headed
+% paragraphs, Research in context without citations, main text <= 3,500 words,
+% <= 30 references. The thread through every section is borrowing: whether to
+% borrow, what to borrow and how to borrow. Flat and disease-balanced summaries
+% are co-reported (lock amendment, 30 October 2026).
+\begin{abstract}
+\textbf{Background} Most prognostic models are built for one disease and one outcome,
+leaving unused information from related diseases, other outcomes and the wider population. We asked what prognosis across a specialty gains from borrowing
+this information, and how best to borrow.
+
+\textbf{Methods} We included 37,531 Danish adults starting first-line treatment for 24
+lymphoid cancers and predicted 69 outcomes at six horizons from health records,
+testing in patients treated from 2023. Sequence models differed only in their training
+tasks: one disease and outcome (specialists), one outcome across diseases, all outcomes
+within a disease, or all tasks (the joint model).
+Encoders were pretrained on the cohort, on 8.5 million people in Danish
+national registers, or on both (adapted). \opera{} adds task-specific parts to the
+joint model. Comparators were per-task and pooled XGBoost and ten prognostic
+indices.
+
+\textbf{Findings} Pooling across diseases gave the largest gain, raising
+time-dependent area under the curve (AUC) by 0.119 (95\% CI 0.110 to 0.129) over specialists, most for the rarest tasks, and
+improved XGBoost by 0.064 (0.059 to 0.069). Adding outcomes to disease-pooled models
+cost 0.017 (0.012 to 0.021). National pretraining improved the joint model by
+0.039 (0.032 to 0.045), and adaptation added 0.006 (0.002 to 0.009). Task-specific parts
+added 0.008 (0.005 to 0.012). Both adapted models exceeded the prognostic index in all 11
+comparisons, and adapted \opera{} exceeded per-task XGBoost by 0.047 (0.042 to 0.053). Only XGBoost pooled across
+diseases but specialised to each outcome and horizon was better, by 0.016 (0.012 to 0.021) on
+average.
+
+\textbf{Interpretation} What a model borrows mattered more than its architecture.
+Different ways of borrowing compounded: national pretraining and pooling across diseases
+each improved prognosis, making joint modelling across a specialty feasible and beneficial.
+Borrowing across outcomes was the exception, with negative transfer for outcomes defined
+by a single laboratory threshold. Clinical benefit
+requires prospective evaluation.
+
+\textbf{Funding} \placeholder{To confirm: Alfred Benzon Foundation, Sygeforsikringen
+``danmark'', Danish Cancer Society, Novo Nordisk Foundation, VILLUM FONDEN, Danish
+Data Science Academy, Pioneer Centre for AI.}
+\end{abstract}
+
+\noindent\fbox{\parbox{\dimexpr\textwidth-2\fboxsep-2\fboxrule}{%
+\small\textbf{Research in context}\par
+% No citations in this panel.
+\textbf{Evidence before this study}\par
+We searched PubMed from inception to 16 November 2026, without language
+restrictions, for prognostic models built from electronic health records or
+registries that shared learning across tasks (multi-task or transfer learning,
+pooling across diseases or outcomes) or were pretrained on health records
+(foundation models, self-supervised pretraining, domain adaptation), and for
+machine-learning prognosis in lymphoid cancers, and checked the reference
+lists of key studies. Of 344 records screened, multi-task and transfer learning on
+records had mostly been applied to one or a few related outcomes, in intensive
+care, cardiovascular disease and single cancers, with mixed effects and seldom
+against tuned gradient-boosted trees. Models pretrained on health records,
+including on whole national populations, predicted many outcomes, but had rarely
+been evaluated for prognosis within a specialty, or against pretraining within
+it. In lymphoid cancers, machine-learning studies mostly used imaging, pathology
+or molecular data in one disease, and the few using routine records addressed one
+disease and one outcome. We found no study that learned across the diseases and
+outcomes of a specialty, compared national with specialty pretraining, or
+compared such models with tuned tabular models and the prognostic indices in
+clinical use.\par
+\textbf{Added value of this study}\par
+To our knowledge, this is the first study to measure, on the same patients, what
+prognosis across a whole specialty gains from each source of borrowed experience: other
+diseases, other outcomes and the national population. Matched models isolate each source
+across 24 diseases, 69 outcomes and six horizons, and every task is benchmarked against
+tuned tabular models and against ten established prognostic indices. Borrowing across diseases gave the largest single gain, greatest for the rarest
+tasks, and improved gradient-boosted trees as well as sequence models. Borrowing from the
+national population improved prediction in nearly every disease, outperformed doubling
+pretraining on the specialty, and let the model match its specialty-pretrained counterpart
+with a tenth of the labelled patients. By contrast, borrowing across outcomes added little on its own and reduced
+discrimination once diseases were pooled, and task-specific architecture gave only small
+further gains. Models shared across the specialty's diseases outperformed the prognostic index in
+all 11 comparisons and also predicted for the eleven diseases that have no validated index.
+On average, they were surpassed only by gradient-boosted trees pooled across diseases but
+specialised to each outcome and horizon.\par
+\textbf{Implications of all the available evidence}\par
+Biological boundaries between diseases need not limit prognostic learning: other
+diseases can supply the examples a rare disease lacks, whatever the model, and pretraining
+on the population adds to them. Disease-specific indices and separately built models leave
+most of this experience unused. Prognosis across a specialty can be modelled jointly, with
+borrowing across diseases and from the population as the default. Borrowing across
+outcomes is a choice, and a poor one for outcomes defined by a single measurement. Strong
+tabular models remain the benchmark, and choosing what to borrow matters more than
+elaborate task-specific architecture. Better prediction is not evidence that acting on it
+improves care.
+}}
+
+\operasection{Introduction}
+Prognosis is central to patient care. In haematology, it shapes what patients and
+their families can expect, and it guides treatment and eligibility for clinical trials.
+Prognosis can also make prevention possible. Infections after treatment, for instance,
+can be prevented or lessened with growth factors, antimicrobial prophylaxis or closer
+monitoring. These measures work best when they reach the patients at highest risk
+before the infection. In lymphoid cancers, prognosis is mostly estimated with clinical
+indices, such as the International Prognostic Index (IPI), NCCN-IPI, CLL-IPI and R-ISS,
+which combine a handful of measurements to estimate risk within one disease
+\citep{IPI1993,zhou2014nccnipi,cllipi2016,palumbo2015riss}. In diffuse large B-cell
+lymphoma (DLBCL), Danish guidelines choose first-line treatment by stage and the
+age-adjusted IPI \citep{DLG2025DLBCL}, and trials have enrolled patients by their IPI
+\citep{Tilly2022POLARIX}. The indices are simple and familiar, but they leave most of the
+patient's recorded history unused, and using more of it improves prediction
+\citep{biccler2018simplicity,werling2026dlbcl}.
+
+A model built for one disease and one outcome learns only from that disease's patients
+and that outcome's events. Lymphoid cancers comprise many uncommon diseases
+\citep{alaggio2022who}, and many important outcomes are rare in any one of them, so most
+such tasks have too few events for a model of their own \citep{Riley2020}. Yet patients
+with different lymphoid cancers often receive similar treatments and have similar
+complications, and outcomes such as infection and death are linked, so other diseases
+and outcomes could supply the examples a task lacks. Learning a task from data
+collected for others takes many forms, among them multi-task learning, transfer learning
+and borrowing strength. We use borrowing information for the general idea rather than any
+one of its forms. Borrowing across tasks has shown promise in CLL
+and myeloma \citep{parviz2026dacll,hussain2024joint}, but learning several outcomes
+jointly has helped some and harmed others \citep{mcdermott2020mtl}.
+
+The furthest experience to borrow is from people without the disease. Foundation models
+pretrained on health records learn how records unfold before they see any outcome
+\citep{bommasani2021opportunities,steinberg2023motor}, can be pretrained on a whole
+national population \citep{savcisens2024life2vec} and are offered as a remedy for scarce
+labels, but they have mostly been evaluated on convenient tasks and seldom against
+strong conventional models \citep{wornow2023shaky}. A model shared between hospitals
+worked best after further pretraining on each hospital's records
+\citep{guo2024multicenter}. Whether a population model can be carried over to a
+specialty, and whether it improves on pretraining on the specialty's own patients, is
+not known.
+
+Each wider source brings more experience, but also people and questions less like the
+task at hand. A model can specialise in two places: in its representation of
+the record, by continued pretraining on the specialty's patients
+\citep{gururangan2020dont}, and in its predictions, through small task-specific parts
+added to one shared model \citep{caruana1997multitask}. A representation adapted to the
+specialty may already capture much of what task-specific parts would add, and whether
+the two complement each other has not been examined.
+
+Using nationwide Danish records of 37,531 patients with 24 lymphoid cancers
+\citep{brieghel2025dalycare}, we predicted 69 outcomes at six horizons from the start of
+first-line treatment, reconstructed from routine records so that every prediction sits
+at a clinical decision point. We asked three questions about borrowing
+(\cref{fig:paradigms}).
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt,topsep=3pt]
+  \item \emph{Whether to borrow.} Does learning across diseases and outcomes improve
+  prediction?
+  \item \emph{What to borrow.} What do other diseases, other outcomes and the
+  national population each contribute?
+  \item \emph{How to borrow.} Where should the model specialise: in its
+  representation of the record, in its task-specific predictions, or both?
+\end{enumerate}
+Every model was compared on the same patients with tuned XGBoost and with ten
+established prognostic indices.
+
+\begin{figure}[H]
+  \centering
+  \resizebox{\textwidth}{!}{\input{figures/modeling_paradigms}}\par\vspace{3mm}
+  \resizebox{\textwidth}{!}{\input{figures/information_axes}}
+  \caption{\textbf{Approaches to risk prediction and the information each
+  can use.} \textbf{A}, A clinical risk score combines a few measurements at
+  diagnosis by a fixed rule into broad risk strata. \textbf{B}, Tabular machine
+  learning summarises a longer history into a feature table for each task.
+  \textbf{C}, A sequence model reads the ordered clinical events with one
+  transformer encoder, whose shared representation serves every outcome.
+  \textbf{D}, Sources of information: more patients, variables and history
+  describe the target population more fully, and other diseases and outcomes add
+  learning examples. \textbf{E}, The disease--outcome grid around one target
+  task (outlined), with diseases in rows and outcomes in columns. In supervised
+  training, a specialist learns from one cell, a disease-pooled model from one
+  column, an outcome-pooled model from one row and the joint model from the whole
+  grid. Each can start from a pretrained encoder (\cref{fig:supervision-grid}).
+  Lines show possible sharing, not demonstrated gains.}
+  \label{fig:paradigms}
+\end{figure}
+
+\clearpage
+\operasection{Methods}
+
+\operasubsection{Populations and data}
+Three nested populations were used (\cref{fig:cohort-flow}). Encoders were pretrained on
+records from before 2022 of everyone in the Danish national registers (8,520,754 people)
+or of everyone in DALY-CARE (78,668 people), which covers all adults in Denmark diagnosed
+with a lymphoid cancer or a precursor condition since 2002 \citep{brieghel2025dalycare}.
+Predictions were made for the 37,531 DALY-CARE patients who started first-line treatment,
+at the start of treatment and from the records before it: diagnoses, procedures,
+pathology, medication, laboratory results and hospital contacts, with age and sex
+(\cref{fig:model-inputs}).
+
+We predicted 69 outcomes, from death and treatment failure to infections and laboratory
+abnormalities graded with CTCAE thresholds, at 30, 60, 90, 180, 365 and 730 days, with
+death as a competing event for non-fatal outcomes. Outcomes were derived from the
+registers by code, independently of the predictors (\cref{sec:supp-cohort,sec:supp-outcomes,sec:ctcae}).
+Patients treated until 2021 formed the training set, those treated in 2022 the tuning set
+and those treated from 2023 the test set, which was opened only after every modelling
+choice had been fixed (\cref{sec:lock}). The models are meant to support clinicians'
+assessment of prognosis at the start of first-line treatment, not to dictate treatment.
+The study was approved by the Danish Health Data Authority (P-2020-561) and the National
+Ethics Committee (1804410).
+
+\operasubsection{Models}
+Every model starts from a transformer encoder with the CORE-BEHRT architecture
+\citep{odgaard2024core}, pretrained to predict the next event in a patient's record. We pretrained three: on
+DALY-CARE (the cohort encoder), on the national registers (the national encoder),
+and on the national registers and then on DALY-CARE (the adapted encoder)
+\citep{gururangan2020dont}. Their vocabularies are compared in \cref{sec:supp-national}.
+
+Each encoder was then fine-tuned to predict the outcomes. Four types of model differed only
+in the tasks they were fine-tuned on (\cref{fig:supervision-grid}): one outcome in
+one disease (specialist), one outcome in all diseases (disease-pooled), all outcomes
+in one disease (outcome-pooled), or all outcomes in all diseases (joint). \opera{}
+extends the joint model with an attention query for each outcome and small
+corrections for each disease and outcome (\cref{fig:opera-architecture,sec:opera-formulation}). A measurement that was not taken is simply absent from a patient's
+sequence of events, so nothing was imputed. To mimic
+smaller labelled cohorts, the joint model was also fine-tuned on 10\%, 25\% and
+50\% of the supervised training patients, with pretraining data unchanged.
+
+\operasubsection{Comparators}
+XGBoost \citep{chen2016xgboost}, fitted to summaries of the same records
+\citep{werling2026dlbcl}, was trained for each task and,
+separately, pooled across diseases. The clinical comparators were the ten
+prognostic indices available for at least 50 test patients, each compared in the
+patients for whom it was available, by discrimination and by survival in risk
+groups of the same sizes. Features, tuning, indices and endpoints are described in
+\cref{sec:supp-tabular,sec:clinical-methods}.
+
+\operasubsection{Evaluation}
+We measured discrimination with the cumulative/dynamic time-dependent AUC at each
+horizon, and the accuracy of predicted risks with the Brier score \citep{gerds2006brier} and the index of
+prediction accuracy, all with inverse probability of censoring weights (IPCW) and
+death as a competing event for non-fatal outcomes \citep{blanche2013competingauc,kattan2018ipa}. Models were compared on the same patients, in every task with
+at least five cases and five controls (\cref{fig:supp-coverage}). Averages weighted
+each task equally and, as a check, each disease equally, and 95\% intervals came from
+1,000 paired patient-bootstrap replicates within disease, shared across models. An
+average describes this panel of tasks, not a patient population. Because it gives a task
+with few events as much weight as one with many, results are also shown by the number of
+training events. Performance was also reported in patient subgroups defined before treatment and by
+region (\cref{fig:who-benefits,fig:supp-regions}). Reporting follows TRIPOD+AI \citep{collins2024tripodai}.
+
+\operasubsection{Role of the funding source}
+The funders had no role in study design, data collection, analysis,
+interpretation, writing of the report or the decision to submit for publication.
+
+\FloatBarrier
+\operasection{Results}
+
+\operasubsection{Patients and the tasks that could be evaluated}
+Of the 78,668 adults in DALY-CARE, 37,531 started first-line treatment
+(\cref{fig:cohort-flow,tab:characteristics}): 29,105 for training, 1,980 for tuning
+and 6,446 for testing. Their median age was 69 years, and half had DLBCL or multiple
+myeloma. Test patients were older and had longer and more laboratory-rich records. 5,163
+disease--outcome--horizon tasks had enough events to compare models
+(\cref{fig:supp-coverage,fig:supp-support}).
+\input{tables/table1}
+
+
+
+\FloatBarrier
+\operasubsection{Borrowing more, step by step}
+Over the 5,163 disease--outcome--horizon tasks evaluated for every model, mean AUC rose
+from 0.597 for specialists to 0.744 for the joint model from the adapted encoder, with
+the same ordering at every horizon (\cref{fig:opera-overview}). The paired comparisons
+behind each step are in \cref{tab:panel-effects}.
+% Panel means (corrected, 29 Nov): download_cutoff_recovery.zip, paper_registered_00 (S_L, D_L,
+% J_L) and core_damage (J_E, J_EA, R_EA, XP) estimates, held-out seed 42, the 5,163 cells finite
+% for all seven models; J_L identical in both scopes. On this panel adapted OPERA 0.752, pooled
+% XGBoost 0.768. Ordering holds at every horizon.
+
+\begin{figure}[!htb]
+  \resultfigure{story/fig2_overview}{Borrowing more, step by step}{}
+  \caption{\textbf{Discrimination rises as the model borrows more.} \textbf{A}, Mean
+  held-out AUC over the same 5,163 disease--outcome--horizon tasks for, from left
+  to right: a specialist for each task (single task); one model per outcome pooled
+  across diseases; the joint model for all diseases and outcomes, from the cohort
+  encoder; the joint model from the national encoder; and the joint model from the
+  adapted encoder. Error bars resample tasks and are descriptive. \textbf{B}, The
+  same models at each horizon, with per-task XGBoost as a reference (grey, dashed),
+  on the tasks evaluable for all of them. Paired comparisons are in \cref{tab:panel-effects}. AUC, cumulative/dynamic
+  time-dependent area under the receiver operating characteristic curve at the
+  horizon, with inverse probability of censoring weights (IPCW) and death as a
+  competing event for non-fatal outcomes.}
+  \label{fig:opera-overview}
+\end{figure}
+
+\operasubsection{Whether to borrow: prediction across tasks}
+Learning across diseases and outcomes improved AUC over the specialists by 0.102 (95\% CI
+0.092 to 0.113), with higher AUC in 841 of 1,049 disease--outcome pairs (80\%;
+\cref{fig:pooling}). The gain ranged from 0.159 (0.132 to 0.185) with fewer than 20
+training events to 0.019 (0.013 to 0.024) with at least 500 (\cref{fig:pooling}C), and was
+negative in some tasks (\cref{fig:supp-pooling-detail-3,fig:supp-horizons}). The joint model also predicted the
+118 one-year disease--outcome cells for which no specialist could be trained.
+% 102 cells without training events and 16 without a specialist (coverage.csv).
+
+\begin{figure}[p]
+  \renewcommand{\resultfigureheight}{0.80\textheight}
+  \resultfigure{story/fig3_pooling}{Pooling across diseases and outcomes}{}
+  \caption{\textbf{Gains from pooling across diseases and outcomes.} All models use
+  the cohort encoder. \textbf{A}, AUC gain of the joint model over the specialist,
+  pooled over horizons, by disease and clinical domain (median over the domain's
+  outcomes). Diseases are ordered by training patients (bars and numbers beside each
+  name), and grey cells could not be estimated. \textbf{B}, Mean gain over the
+  specialists within each disease from pooling across diseases (teal), across
+  outcomes (sienna) and both (the joint model, navy). \textbf{C}, The same three
+  gains by the number of training events for the task, in bins fixed before
+  testing. The dashed line is the average gain from pooling across diseases.
+  \textbf{D}, The same three gains by clinical domain. Positive values favour
+  pooling. Bars in B--D are paired patient-bootstrap 95\% intervals. The tasks that
+  can be evaluated differ slightly between comparisons. AUC, time-dependent area
+  under the ROC curve (definition in \cref{fig:opera-overview}); $\Delta$, paired
+  difference between the models named.}
+  \label{fig:pooling}
+\end{figure}
+
+\begin{table}[p]
+\centering
+\caption{\textbf{Paired comparisons between the models on the held-out patients.}
+Each row compares the model tested with the model named. Positive $\Delta$AUC and
+$\Delta$IPA favour the model tested. Estimates pool the six horizons, with paired
+patient-bootstrap 95\% intervals beneath each estimate.}
+\label{tab:panel-effects}
+\begingroup
+\fontsize{8.5}{9.7}\selectfont
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.05}
+\renewcommand{\tabularxcolumn}[1]{m{#1}}
+\IfFileExists{\resultnumbersdir panel_comparisons_heading.tex}{%
+  \input{\resultnumbersdir panel_comparisons_heading.tex}%
+}{\def\panelcomparisonheading{Sharing supervision}}
+\IfFileExists{\resultnumbersdir panel_comparisons_rows.tex}{%
+  \def\panelcomparisonstable{\input{\resultnumbersdir panel_comparisons_rows.tex}}%
+}{%
+  \def\panelcomparisonstable{\placeholder{Results table pending aggregate import} & & & & & \\\bottomrule}%
+}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\centering\arraybackslash}m{0.7cm} >{\centering\arraybackslash}m{2.7cm} >{\centering\arraybackslash}m{2.7cm} >{\centering\arraybackslash}m{1.1cm}@{}}
+\toprule
+\textbf{Model tested} & \textbf{Compared with} & \textbf{Cells} & \textbf{$\Delta$AUC} & \textbf{$\Delta$IPA} & \shortstack{\textbf{Higher}\\\textbf{AUC}} \\
+\specialrule{0.4pt}{2pt}{1pt}
+\noalign{\vskip1.5pt\hbox{\textbf{\panelcomparisonheading}}\vskip1.5pt}
+\specialrule{0.25pt}{0pt}{2pt}
+\panelcomparisonstable
+\end{tabularx}
+\par\vspace{3pt}
+\begin{minipage}{\textwidth}
+\fontsize{7.8}{9.0}\selectfont
+\textbf{Sharing:} specialists, one model per disease--outcome pair; diseases pooled,
+one outcome across all diseases; outcomes pooled, all outcomes within one disease;
+joint, all outcomes in all diseases.
+\textbf{Components:} corrections only, global, disease and outcome corrections added to
+the joint model; \opera{}, these corrections plus outcome-specific reading.
+\textbf{Encoders:} cohort, pretrained on DALY-CARE; national, pretrained on the national
+registers; adapted, national pretraining continued on DALY-CARE.
+\textbf{XGBoost:} specialists, one model per disease, outcome and horizon; pooled, one
+model per outcome and horizon across diseases; XGBoost + registry, specialists with the
+quality-registry variables added (\cref{sec:supp-tabular}); logistic regression, ridge,
+one model per task.
+\textbf{Cells:} evaluable disease--outcome--horizon cells, weighted equally.
+\textbf{$\Delta$AUC:} difference in time-dependent area under the ROC curve;
+\textbf{$\Delta$IPA:} difference in the index of prediction accuracy; both with IPCW and
+death as a competing event for non-fatal outcomes.
+$\Delta$IPA depends on how common the outcome is, so its mean weights common outcomes more.
+\textbf{Higher AUC:} share of disease--outcome comparisons with a positive
+horizon-pooled difference. Bold type marks the estimates and does not indicate
+significance.
+\end{minipage}
+\endgroup
+\end{table}
+
+\FloatBarrier
+\operasubsection{What to borrow: diseases, outcomes and the population}
+\begin{figure}[!tb]
+  \resultfigure{story/fig4_population}{Two kinds of borrowing}{}
+  \caption{\textbf{Pooling across diseases helps most where a task has few events,
+  national pretraining across the range.} Paired AUC gain by the number of
+  training events for the task, in bins fixed before testing. Pooling across
+  diseases: \textbf{A}, the disease-pooled sequence model against the specialists
+  (cohort encoder), and \textbf{B}, pooled XGBoost against per-task XGBoost. Pretraining
+  on the population: \textbf{C}, the joint model from the national encoder against
+  the same model from the cohort encoder, and \textbf{D}, the same comparison in each
+  disease, ordered by training patients (open markers where the interval includes zero).
+  Dashed lines mark each comparison's average over all tasks. Each panel has its own reference model, so the panels
+  share a scale but not a reference. Held-out results pooled over horizons, with
+  paired patient-bootstrap 95\% intervals. AUC, time-dependent area under the ROC
+  curve (definition in \cref{fig:opera-overview}); $\Delta$, paired difference.}
+  \label{fig:population}
+\end{figure}
+
+Pooling across diseases gave most of the gain, 0.119 (95\% CI 0.110 to 0.129); pooling
+across outcomes gave 0.022 (0.012 to 0.032) (every cell:
+\cref{fig:supp-pooling-detail-1,fig:supp-pooling-detail-2}). Adding the other 68 outcomes to
+the disease-pooled models reduced AUC by 0.017 (0.012 to 0.021), most for lymphocyte and
+eosinophil counts ($-$0.065, $-$0.081 to $-$0.048) and metabolic and cell-turnover markers
+($-$0.045, $-$0.054 to $-$0.036), and by less than 0.01 for infection, renal, acute-care,
+liver and cardiovascular outcomes (\cref{fig:pooling}D).
+% 29 Nov: paper_registered_00 P4, stratum endpoint_group.
+For both the sequence model and XGBoost, the gain from pooling across diseases fell as
+training events rose. For XGBoost it fell from 0.140 (0.128 to 0.152) with fewer than 20 events
+to 0.006 (0.002 to 0.009) with at least 500 (\cref{fig:population}A--B).
+
+National pretraining improved the joint model by 0.039 (0.032 to 0.045) and \opera{} by
+0.029 (0.024 to 0.035), at every level of training events (\cref{fig:population}C) and in
+22 of the 24 diseases, with intervals above zero in 15 and below zero in none
+(\cref{fig:population}D). Adapting the national encoder to the cohort added
+0.006 (0.002 to 0.009) and 0.010 (0.006 to 0.013). Doubling cohort pretraining to 20 epochs
+improved the joint model by 0.021 (0.017 to 0.025), and the national encoder remained
+0.018 (0.012 to 0.023) ahead of it (\cref{sec:supp-national}).
+% Corrected budget comparisons: epoch20_architecture_check; vocabulary control remains separate.
+On the patient maps, disease groups that were scattered under the cohort encoder, such as
+DLBCL and the indolent lymphomas, formed delineated regions under the national and adapted
+encoders (\cref{fig:encoder-maps}; each disease: \cref{fig:supp-embedding-diseases}; every
+outcome: \crefrange{fig:supp-embedding-gallery-1}{fig:supp-embedding-gallery-5}).
+Fine-tuned from the adapted encoder on a quarter of the training patients, the joint model
+exceeded the cohort-encoder joint model trained on all of them by 0.019 (0.013 to 0.025). On a
+tenth it was level ($-$0.001, $-$0.008 to 0.005) and still 0.101 (0.091 to 0.111) ahead of
+specialists trained on all patients (\cref{fig:label-efficiency}).
+% Fraction contrasts FD10/FD25/LSE10: corrected paper_registered_03 (30 Nov), held-out, seed 42.
+
+\begin{figure}[p]
+  \renewcommand{\resultfigureheight}{0.72\textheight}
+  \resultfigure{story/fig_encoder_maps}{How each encoder arranges the same patients}{}
+  \caption{\textbf{How each encoder arranges the same patients.} UMAP maps of the
+  6,446 held-out patients' representations in the joint model fine-tuned from the
+  cohort (left), national (middle) and adapted encoder (right). Each map is computed
+  separately, then rotated to match the adapted encoder's map and scaled to the same
+  spread. \textbf{A}, Disease group: the most common group in each square, pale grey
+  where no group has 40\% of the patients. Groups under 2\% of patients (hairy cell
+  leukaemia and amyloidosis) are shown together as Other. \textbf{B}, Risk group by
+  each disease's own index (as in \cref{tab:characteristics}), averaged over the
+  square from low to high, with grey where no index was recorded. \textbf{C}, Predicted one-year
+  mortality from the model in that column. \textbf{D}, Observed one-year mortality
+  (IPCW kernel estimate). C and D are relative to the observed average (11.7\%), on
+  one logarithmic scale from a quarter to four times. The average predicted
+  one-year mortality was 10.9\%, 12.4\% and 11.8\% with the cohort, national and
+  adapted encoder. C and D are coloured only where the effective follow-up support
+  is at least 25, so uncoloured regions can contain patients. In the cohort-encoder
+  map this leaves a central low-support region blank. Support is the Kish effective sample size of the local kernel weights multiplied by the inverse probability of censoring weights, among patients informative for one-year mortality. It measures support for the observed-risk estimate, not the number of patients in a square, and is a display rule that does not change model evaluation. Distances on a two-dimensional map only
+  approximate those in the full representation, and the maps are descriptive.}
+  \label{fig:encoder-maps}
+\end{figure}
+
+\FloatBarrier
+\operasubsection{How to borrow: specialising a shared model}
+\opera{} improved on the joint model by 0.014 (95\% CI 0.009 to 0.017) with the cohort
+encoder and by 0.008 (0.005 to 0.012) with the adapted encoder (0.013 and 0.008 after 20
+epochs of pretraining). With the cohort encoder, the gain was the same in tasks where, on
+tuning data, the joint model had fallen behind the disease-pooled model (0.012, 383 tasks)
+as in the rest (0.013, 285 tasks), and in those tasks \opera{} remained 0.012 below the
+disease-pooled model on the test set.
+% 29 Nov: paper_registered_00 contrasts_all_horizons, cells grouped by tuning P4<0; held-out
+% OAOWN_J means 0.0120 vs 0.0133 (difference -0.001, cell bootstrap -0.008 to 0.006); held-out
+% OPERA-D = P4+OAOWN_J = -0.0119 in the behind group. Tuning grouping avoids regression to the mean.
+The corrections alone added 0.012 (0.008 to 0.017) and 0.007 (0.004 to 0.010), and
+outcome-specific reading added 0.001 to them with either encoder
+(cohort $-$0.002 to 0.004; adapted $-$0.001 to 0.004). The reading's learned gates had a median of
+0.03 across outcomes (largest 0.09), and its attention over the record was close to
+uniform. \placeholder{Open-gate refit result.}
+Learned routing between tasks did worse than fixed corrections after adaptation
+($-$0.007, $-$0.010 to $-$0.004; \cref{tab:routing-effects}). The diagnoses' corrections placed CLL with SLL, the indolent B-cell lymphomas together and
+angioimmunoblastic with peripheral T-cell lymphoma, without being given the disease
+groups (\cref{fig:task-organisation}). Removing the diagnosis
+corrections from adapted
+\opera{} lowered AUC by 0.007 (0.004 to 0.010) and removing the outcome corrections by
+0.003 (0.002 to 0.004).
+
+\FloatBarrier
+\operasubsection{Borrowing against practical alternatives}
+XGBoost pooled across diseases improved on XGBoost for each task by
+\result{T7_auc}{X}. Adapted \opera{} improved on per-task XGBoost by 0.047 (95\% CI 0.042
+to 0.053), most in tasks with fewer than 20 training events, 0.114 (0.101 to 0.126).
+With 500 or more, per-task XGBoost was slightly better, $-$0.007 ($-$0.012 to $-$0.002).
+Adapted \opera{} fell below pooled XGBoost by 0.016 (0.012 to 0.021), similarly at every
+level of support (\cref{fig:specialise}B), and most for outcomes defined by
+laboratory thresholds, such as lymphocyte and eosinophil counts ($-$0.056, $-$0.069 to
+$-$0.044). In no outcome group was it clearly better (\cref{fig:specialise}C; by horizon:
+\cref{fig:tabular}). At 75\% to 95\% held-out specificity, adapted \opera{}
+detected 3.9 to 6.8 percentage points more events than per-task XGBoost and 3.2 to 5.6
+fewer than pooled XGBoost, every interval excluding zero (at 90\%, 5.4 more, 95\% CI 4.4 to
+6.5, and 4.6 fewer, 3.7 to 5.7; \cref{fig:supp-test-roc}).
+% 29 Nov: extra_checks_20261129/test_roc_tabular/summary.csv (R_EA vs X, XP; 5,150 cells). At one year the two were similarly calibrated (median slope 1.04 and
+1.02; observed to expected events 1.00 and 1.03; \cref{fig:calibration}), except that
+adapted \opera{} predicted about twice as many sepsis and serious infection events as
+occurred (median observed to expected 0.48 and 0.49, against 0.92 and 0.97).
+% Corrected 29 Nov: core_damage effect_summaries, CORRECTED_R_EA_VS_XP, strata subtype_size and
+% endpoint_group; calibration medians from core_damage calibration_summary (365 days). The earlier
+% 0.95/0.91 and the infection/acute-care advantage were from the uncorrected adapted encoder.
+
+With each disease rather than each task weighted equally (\cref{tab:sensitivity}), the
+pooling and pretraining effects changed by at most 0.008, and the advantage over per-task
+XGBoost increased, to 0.065 (95\% CI 0.054 to 0.074) for adapted \opera{} and to 0.015
+(0.005 to 0.025) for the cohort joint model. Apart from the latter, every headline
+difference had the same sign at all six horizons. \placeholder{Known-status estimand and exclusion of late-assigned subtypes
+pending in the corrected results.}
+
+\begin{figure}[t]
+  \resultfigure{story/fig5_specialise}{Specialisation and the tabular comparator}{}
+  \caption{\textbf{Task-specific architecture, and the comparison with pooled XGBoost,
+  by encoder.} \textbf{A}, \opera{} minus the joint model built on the same encoder.
+  \textbf{B}, \opera{} minus pooled XGBoost. \textbf{C}, Adapted \opera{} minus pooled
+  XGBoost by outcome group, sienna where the interval excludes zero and grey where it
+  includes it. Held-out AUC differences, cells weighted equally and pooled over
+  horizons, with paired patient-bootstrap 95\% intervals. AUC, time-dependent area
+  under the ROC curve (definition in \cref{fig:opera-overview}); $\Delta$, paired
+  difference.}
+  \label{fig:specialise}
+\end{figure}
+
+\FloatBarrier
+\operasubsection{Comparison with established prognostic indices}
+Adapted \opera{} had a higher AUC than the index in all 11 score--endpoint comparisons
+with the ten indices, each with an interval excluding zero (\cref{fig:clinical}A). In
+DLBCL, the AUC was 0.803 against 0.712 for the NCCN-IPI. FLIPI2 was compared on one-year overall
+survival, because next treatment did not approximate progression in follicular lymphoma
+(\cref{sec:clinical-methods}): 0.794 against 0.615 (difference 0.179, 95\% CI 0.061 to
+0.291; 311 patients, 17 deaths). The adapted joint model, without the task-specific parts,
+was also better in all 11, with AUCs a median of 0.010 below \opera{}'s
+(\cref{fig:supp-clinical-joint}).
+% 29 Nov: clinical_discrimination.csv for J_EA and R_EA (scratch/corrected_results_20261126);
+% J_EA higher than R_EA in 4 of 11.
+% Counts verified 29 Nov against the corrected R_EA clinical export
+% (scratch/corrected_results_20261126): 11/11 AUC intervals; 19 informative operating points,
+% 15 with intervals; 2 where the index finds no group; equal-size groups 5 lowest, 8 highest.
+Within the index's categories the model separated patients further
+(\cref{fig:supp-clinical-groups,tab:clinical-index-tails}): split at the model's median,
+the IPI's highest category held groups with one-year survival of 88\% and 57\%
+(\cref{fig:supp-index-splits,fig:supp-index-splits-km}).
+% Gaps verified 29 Nov against km_split_summary.csv of the corrected R_EA clinical export.
+At matched observed survival, the model selected larger low- or high-risk groups at all
+19 informative operating points, 15 with intervals excluding zero
+(\cref{fig:clinical}B--C). With the R-ISS, it selected 722 rather than 151 low-risk patients at about
+6\% one-year mortality (\cref{fig:clinical}D). These points were selected on the
+evaluation cohort and are not validated cutoffs (decision curves and risk deciles:
+\cref{fig:supp-decision-curves,fig:supp-risk-deciles}).
+% [CHECK Mikkel, 20 Nov] Decision curves (download_decision_curves.zip): thresholds with R_EA above the
+% index, 95% CI excluding zero: IPI 2-53%, R-IPI 3-44%, MIPI 1-36% (patchy), NCCN TF 11-64% (patchy),
+% NCCN OS 4-41% (patchy), CLL-IPI 1-18%, IPSS-WM 1-16%, MALT-IPI 1-20%, R-ISS 1-15%, IPS 5-24%,
+% FLIPI2 3-7%. No single threshold is reported because none is established clinically.
+Eleven of the 24 diseases had no dedicated, externally validated index
+(\cref{tab:index-availability}), and a third of test patients (2,096 of 6,446) had none
+recorded.
+
+\begin{figure}[t]
+  \resultfigure{story/fig6_clinical}{Against the clinical indices}{}
+  \caption{\textbf{Adapted \opera{} against ten established prognostic
+  indices.} \textbf{A}, AUC of each index (sienna; ordinal categories, or point totals
+  for the IPI and NCCN-IPI) and of adapted \opera{} (navy) on the same held-out
+  patients with the index recorded, at one year unless stated, with the paired
+  difference and its 95\% interval. OS, overall survival; TF, treatment failure
+  (second-line treatment or death), used for the IPS in place of freedom from
+  progression and as an additional endpoint for the NCCN-IPI. \textbf{B}, Size of
+  the largest \opera{} group with observed survival at least as high as in the
+  index's lowest category, relative to that category (log scale; counts,
+  index$\rightarrow$\opera{}, beside each point). \textbf{C}, The same for the
+  highest category, at survival no higher. Bars are 95\% intervals. Markers are
+  filled where the interval for the additional patients excludes zero and open where
+  it includes zero, and bars are omitted where too few bootstrap samples gave a supported
+  match. Intervals are wide where the index category had no events, because any
+  event-free group then matches it. Index finds no low- (high-) risk group: the
+  index's lowest (highest) category was no safer (riskier) than all its patients, so
+  there was no risk level to match. This occurred only for indices with AUC near 0.5
+  in A. n.e., not estimable (the NCCN-IPI low-risk category had 19 patients, too few
+  followed to two years). \textbf{D}, The R-ISS low-risk group and the largest
+  \opera{} group at no higher one-year mortality. Operating points in B--D are
+  selected on the held-out patients and describe achievable ranking, not validated
+  cutoffs. Each index's categories split by \opera{} are shown in
+  \cref{fig:supp-index-splits}. AUC, time-dependent area under the ROC curve
+  (definition in \cref{fig:opera-overview}).}
+  \label{fig:clinical}
+\end{figure}
+
+\operasubsection{What the predictions rest on, and where they hold}
+Hiding the last 7 to 28 days before treatment lowered mean AUC by 0.025 (95\% CI 0.020
+to 0.028) to 0.056 (0.051 to 0.062), whereas keeping only the last year of history changed
+it by less than 0.001 (outcomes pooled over diseases, at one year;
+\cref{fig:attribution-main}B, \cref{fig:recent-record-gaps}). Laboratory results accounted for 39\% of the
+between-patient variation in predicted log-odds (\cref{fig:attribution-main};
+representations: \cref{fig:supp-embedding-comparison}). Many laboratory outcomes rested on
+the latest value of the same measurement, such as lymphocyte counts for lymphocytosis and
+sodium for hyponatraemia. Raised lactate dehydrogenase increased predicted risk in nearly
+every outcome group, and low albumin and raised C-reactive protein did so more weakly
+(\cref{fig:attribution-main}C). The outcomes formed two broad families: infection, renal,
+electrolyte, cardiovascular, acute-care and disease-course outcomes shared their
+contributions, whereas blood-count and liver outcomes relied on their own measurements
+(\cref{fig:attribution-structure}). Genetic findings such as TP53 aberrations moved
+predictions in the expected direction but very little (at most 0.012 on the log-odds
+scale). Removing the most-attributed events lowered predicted risk more than removing random
+events for all four outcomes checked, attributions from a randomised model did not match
+the real ones, and most expected effects, such as high LDH raising predicted death, were
+seen (19 of 26; three were opposite and small; \cref{sec:supp-attribution}).
+% 29 Nov: attribution_numbers.json (ig_faithful 4/4; random model rho -0.03; expectations
+% 19/3/3/1). Completeness: 75% of pairs within 5%; include-all sensitivity in sec:supp-attribution (30 Nov).
+\placeholder{Patient subgroups and regions pending the corrected adapted-model subgroup
+analysis; the earlier values came from the uncorrected adapted encoder}
+(\cref{fig:who-benefits,fig:supp-regions}).
+% 29 Nov: the 19 Nov focused_core subgroup/region values were uncorrected R_EA; the corrected
+% release so far has subgroup tables only for cohort-encoder models (registered 00).
+
+\FloatBarrier
+\begin{figure}[p]
+  \renewcommand{\resultfigureheight}{0.80\textheight}
+  \resultfigure{fig_attribution}{What OPERA relies on}
+    {Differences between patients by source, what each part of the record adds,
+    and findings by domain.}
+  \caption{\textbf{What adapted \opera{} relies on.} Columns are clinical domains,
+  averaged over each domain's outcomes at one year. Integrated gradients split each
+  held-out patient's prediction into a reference, which keeps the timing of care, age and
+  subtype but replaces every event by an average event, and the contribution of each
+  event. \textbf{A}, Share of the between-patient differences in predicted log-odds carried
+  by the reference (light grey) and by each source of records. Hatching marks
+  counteracting contributions. \textbf{B}, Change in held-out AUC ($\times$100) when the
+  fitted model, without retraining, reads only the timing of care, the record without
+  laboratory results, medication, diagnoses or region and specialty, only the last year,
+  or the record without its last 7 or 28 days (more windows:
+  \cref{fig:recent-record-gaps}). The separate column averages over all outcomes.
+  \textbf{C}, Mean change in predicted risk among patients with each finding, as an odds
+  ratio, grouped by source (rule at the left), for 15 of the 24 summarised findings. High and
+  low laboratory findings mean that the latest result within 90 days before treatment lay in
+  the top or bottom third of that test's recorded values, not a clinical reference range. Diagnoses count if ever recorded
+  before treatment, and medication windows are given in their names (\cref{sec:supp-attribution}). The
+  scale saturates at $\times$1.14, and six cells are larger, up to $\times$1.28. Attributions describe what the model uses, not
+  causal effects. Every outcome is shown in \cref{fig:attribution-atlas,fig:attribution-structure},
+  and AUC is defined as in \cref{fig:opera-overview}.}
+  \label{fig:attribution-main}
+\end{figure}
+
+\FloatBarrier
+\operasection{Discussion}
+Across 24 lymphoid cancers, what a model borrowed mattered more than how it was built, and
+different ways of borrowing compounded. Borrowing across diseases gave the largest gain,
+most for the rarest tasks and for gradient-boosted trees as well, and borrowing from the
+national population improved prediction on top of it in nearly every disease. Borrowing
+across outcomes was the exception: once diseases were pooled it cost discrimination, mainly
+for outcomes defined by a single laboratory measurement, and task-specific architecture
+added little. Models shared
+across the specialty's diseases outperformed all ten prognostic indices tested. On average,
+only XGBoost pooled across diseases but specialised to each outcome and horizon
+discriminated better.
+
+Multi-task learning on health records has given mixed results \citep{mcdermott2020mtl}
+and has seldom been tested against tuned gradient-boosted trees, which remain hard to
+outperform on tabular data \citep{grinsztajn2022tabular}. Here, pooling across diseases
+helped both model families, and in both the gain fell as training events rose, which
+suggests that it supplies examples a task lacks, whatever the model. National
+pretraining instead helped across the range of training events, consistent with a better
+reading of the record, and exceeded twice as much pretraining on the cohort. The further
+gain from adaptation mirrors that for language models and for health-record models moved
+between hospitals \citep{gururangan2020dont,guo2024multicenter}. A better encoder also
+lowered the labelled data needed: from the adapted encoder, a quarter of the training
+patients outperformed the cohort encoder with all of them. Borrowing across outcomes is a
+choice rather than a default. With the cohort encoder, one model per outcome pooled across
+diseases beat the joint model by 0.017, and this negative transfer, well described in
+multi-task learning \citep{mcdermott2020mtl}, was concentrated in outcomes defined by a
+single laboratory threshold. What
+serves a specialty is sharing across its diseases. Whether to do so with one model or one
+per outcome trades a small loss of discrimination against 69 models to maintain, and was
+not tested with the adapted encoder. National pretraining, which adds experience mostly from people
+without these diseases, also delineated the diseases more clearly on the patient maps.
+This argues against narrowing a training population to patients like those a model will
+serve: here it was better to train on all related patients and keep the narrow definition
+for evaluation.
+
+Task-specific architecture may have added little because a better representation already
+captures distinctions that task-specific parts would otherwise supply. The corrections'
+gain did shrink with the adapted encoder, and the outcome-specific reading stayed nearly
+switched off\placeholder{, even when its gates started open}. The corrections still
+organised diagnoses and outcomes along clinical lines they were not given, so clinical
+structure can emerge from shared learning as well as be built into it.
+
+Why use a sequence model when pooled XGBoost discriminated better on average? The case
+rests on breadth. One joint sequence model predicted every outcome at every horizon in
+every disease, including the eleven without a validated index, whereas pooled XGBoost
+needed \result{pooled_xgboost_predictors}{N} separately fitted predictors and per-task
+XGBoost 1,526, each with its own features and tuning. The sequence model reads the record
+as it is written and can borrow from the whole population before any outcome is defined, a
+route tabular models do not have. The gap to pooled XGBoost was largest for outcomes
+defined by laboratory thresholds, which rested on the latest value of the same
+measurement and were also the outcomes for which sharing across outcomes cost most.
+XGBoost reads those values exactly, whereas the sequence model reads them as bins, so
+representing measurements as continuous values, relative to the patient's earlier results
+and to the thresholds that define the outcomes, is the obvious next step. Until then, a
+pooled tabular model is a strong and simpler choice wherever its features can be built,
+and the sequence model's infection risks would need recalibration before use as absolute
+probabilities.
+
+The comparisons with the indices show what the gains could mean in practice. The largest
+differences were for indices that discriminated poorly here, such as the IPSS-WM and the
+MALT-IPI, the smallest for the NCCN-IPI, and the joint model did nearly as well as
+\opera{}. The comparisons set the whole predictor at treatment start against scores
+usually assessed at diagnosis, at one year rather than the original horizons, and
+concern prognosis under observed care
+\citep{vanGeloven2020}. Whether acting on the estimates improves care needs an impact
+study, such as a cluster-randomised trial.
+
+More broadly, prediction models are usually built one disease and one outcome at a time,
+which leaves rare diseases and uncommon outcomes without tools. Diseases that share
+treatments and complications, with many outcomes and uneven data for each, are common in
+oncology, cardiology, nephrology and transplantation, and a national encoder adapted to
+each specialty's records could be their shared starting point. Whether the gains carry
+over has to be tested.
+
+This study used nationwide records with a temporal test set, matched models for each
+source of borrowing, strong tabular comparators and ten established prognostic indices. It covers one specialty in one country, and temporal
+validation within the Danish health system does not replace external validation
+\citep{finlayson2021shift}. The fitted model reads registers with their own codes and
+recording practices and is hard to move to another health system. The approach is easy
+to replicate: the code is public, and borrowing across diseases, outcomes and the
+population needs only records in event form and outcome definitions. The other Nordic
+countries offer the natural replication.
+Patients with sparse records give the model less to read. Genetic
+findings such as TP53 aberrations were recorded for few patients, so a model that used
+them fully might discriminate better where they are tested. Pre-2022 histories of some
+test patients were seen during self-supervised pretraining, although their outcomes were
+not. Results come from one training seed, with intervals conditional on the fitted models,
+so small differences between the strongest models should not be over-interpreted. The
+encoders were pretrained for one budget, and the cohort encoder in
+particular had not stopped improving. Encoders from the national registers were also
+fine-tuned at twice the cohort encoder's learning rate (0.1 against 0.05 times that of the
+other parameters), so comparisons between encoders include this difference
+\placeholder{; sensitivity: cohort encoder at the full rate}. Outcomes were ascertained from routine records and
+are proxies for the clinical events: laboratory outcomes depend on when patients were
+tested, and where maintenance therapy is standard some maintenance was probably counted as
+a new line of treatment. Recorded rates of some outcomes, sepsis and serious infection
+among them, were lower in the test period than in training. This is what a deployed model
+would meet: practice and recording change after a model is fitted, so ranking can hold
+while absolute risks drift, as they did for these outcomes here. Models of this kind
+need monitoring and periodic recalibration in use.
+% [CHECK Mikkel, 20 Nov] Crude one-year rates from paired_cells (365 days):
+% sepsis 11.1% training (events/patients) vs 4.6% test (cases/(cases+controls)); serious
+% infection 11.9% vs 4.9%. Per-year rates requested (section H).
+
+Borrowing across diseases and from the population improved prognosis across the lymphoid
+cancers. Prediction across a specialty can be built around sharing across its diseases,
+with strong tabular models as the benchmark that any added specialisation must beat.
+
+\section*{Data sharing}
+Danish law does not permit public release of the patient-level records analysed
+here. They form part of DALY-CARE \citep{brieghel2025dalycare}, which researchers
+can use by joining the project as collaborators under a data processing agreement;
+every analysis then runs inside the secure environment of the Danish National
+Genome Center. Requests for collaboration can be sent to the corresponding author.
+DALY-CARE holds approvals from the Danish Health Data Authority (P-2020-561) and
+the National Ethics Committee (1804410). From publication, the complete code, the
+cohort and outcome definitions (appendix) and the aggregate results of this study
+are openly available (Code availability).
+\section*{Code availability}
+All code, model configurations, outcome definitions and analysis recipes are
+publicly available at \url{https://github.com/RH-MikkelWerling/BONSAI}
+(archival DOI \placeholder{to be minted at acceptance}). The
+conversion of the registers to the event format is available at
+\url{https://github.com/FGA-DIKU/ehr2meds}. Trained model weights were fitted on
+patient-level data and are not released.
+\section*{Patient and public involvement}
+Patients and the public were not involved in the design, conduct or reporting of this
+study.
+\section*{Acknowledgements}
+\placeholder{To confirm against the grants for this project (wording as in Papers I and II):
+The project was funded partially by the Alfred Benzon Foundation, Sygeforsikringen
+``danmark'' (grant 2022-0086) and the Danish Cancer Society (grant R269-A15924; confirm
+it covers this work). This work was based on data analysed at the national
+infrastructure for personal medicine hosted at the Danish National Genome Center,
+which is supported by the Novo Nordisk Foundation (grant agreements NNF18SA0035348
+and NNF19SA0035486). This work was supported by the Danish Data Science Academy,
+which is funded by the Novo Nordisk Foundation (NNF21SA0069429) and VILLUM FONDEN
+(40516). The PERSIMUNE project contributed data and received funding from the
+Danish National Research Foundation (\#126). Add: Pioneer Centre for AI (grant
+number), the University of Copenhagen collaborators, and compute resources.}
+\section*{Author contributions}
+\placeholder{CRediT statement.}
+\section*{Declaration of interests}
+\placeholder{Statement.}

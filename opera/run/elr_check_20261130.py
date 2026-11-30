@@ -1,4 +1,7 @@
-"""Encoder learning-rate sensitivity on corrected forecasts (30 Nov 2026).
+"""SUPERSEDED (30 Nov 2026) by opera/run/lr_matched_check_20261130.py: the cohort fits are refitted
+at exactly the national/adapted encoder rate (0.1 x) instead of the full rate. Kept for the record.
+
+Encoder learning-rate sensitivity on corrected forecasts (30 Nov 2026).
 
 The cohort-encoder fits fine-tuned the encoder at 0.05 x the head's learning
 rate and the national/adapted fits at 0.1 x. The corrected release already holds
