@@ -40,19 +40,41 @@ def directory(root):
     return Path(root)/NAME
 
 
+def _names(artifact):
+    """Every name a declaration answers to: its model, its alias, and either without the _L suffix."""
+    names = {artifact.get('model'), artifact.get('model_alias')} - {None}
+    return names | {n + '_L' for n in names if not n.endswith('_L')}
+
+
 def select_artifacts(config):
-    """Seed-42 held-out and tuning declarations of the four models; fail if any is absent."""
-    chosen, missing = [], []
+    """Seed-42 held-out and tuning declarations of the four models; fail if any is absent.
+
+    Scope 00 can declare a model under an alias (``model_alias``) or without the ``_L``
+    suffix; such declarations are accepted and renamed to the canonical model, but each
+    model and split must resolve to exactly one forecast file.
+    """
+    chosen, missing, ambiguous = [], [], []
     for model in MODELS:
         for split in SPLITS:
-            found = [copy.deepcopy(a) for a in config['artifacts']
-                     if a.get('model') == model and a.get('split') == split
-                     and int(a.get('seed', 42)) == 42 and not a.get('model_alias')]
+            found = {}
+            for a in config['artifacts']:
+                if (model in _names(a) and a.get('split') == split
+                        and int(a.get('seed', 42)) == 42):
+                    found.setdefault(a['path'], a)
             if not found:
                 missing.append(f'{model}/{split}')
-            chosen.extend(found)
-    if missing:
-        raise ValueError(f'{SOURCE_SCOPE} lacks seed-42 forecasts for: {", ".join(missing)}')
+            elif len(found) > 1:
+                ambiguous.append(f'{model}/{split}: {sorted(found)}')
+            else:
+                item = copy.deepcopy(next(iter(found.values())))
+                item['model'] = model
+                item.pop('model_alias', None)
+                chosen.append(item)
+    if missing or ambiguous:
+        near = sorted({f"{a.get('model')}|{a.get('model_alias')}" for a in config['artifacts']
+                       if 'ELR' in str(a.get('model')) + str(a.get('model_alias'))})
+        raise ValueError(f'{SOURCE_SCOPE}: missing {missing}; ambiguous {ambiguous}; '
+                         f'ELR declarations present (model|alias): {near}')
     absent = [a['path'] for a in chosen if not Path(a['path']).is_file()]
     if absent:
         raise FileNotFoundError(f'{len(absent)} forecast files absent, e.g. {absent[0]}')
