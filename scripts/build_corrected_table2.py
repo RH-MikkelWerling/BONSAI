@@ -29,6 +29,7 @@ import pandas as pd
 
 REPO = Path(__file__).resolve().parents[1]
 REG, CORE, EXT = "paper_registered_00", "core_damage", "paper_registered_01"
+ADD = "paper_addons_20261129"  # server add-on package (scratch/download_paper_addons_20261129.zip)
 
 # (scope, contrast, flip): flip=True means the stored contrast is reference − tested.
 ROWS = [
@@ -53,7 +54,7 @@ ROWS = [
     ((CORE, "ADAPTATION_OPERA", False), "OPERA (adapted)", "OPERA (national)", None),
     (None, "E. Comparison with specialist, pooled and tabular models", "", None),
     ((REG, "T3", False), "Neural specialists", "XGBoost specialists", None),
-    ("pending", "OPERA (adapted)", "Neural specialists", "paired comparison not yet in the corrected release"),
+    ((ADD, "CORRECTED_R_EA_VS_S_L", False), "OPERA (adapted)", "Neural specialists", None),
     ("carried:T7", "Pooled XGBoost", "XGBoost specialists", None),
     ((REG, "O1", False), "OPERA (cohort)", "XGBoost specialists", None),
     ((CORE, "CORRECTED_R_EA_VS_X", False), "OPERA (adapted)", "XGBoost specialists", None),
@@ -63,7 +64,7 @@ ROWS = [
     ((REG, "T9", False), "Joint (cohort)", "XGBoost + registry", None),
     ("carried:T4", "XGBoost specialists", "Logistic regression", None),
     ((REG, "O7", False), "OPERA (cohort)", "Logistic regression", None),
-    ("pending", "OPERA (adapted)", "Logistic regression", "paired comparison not yet in the corrected release"),
+    ((ADD, "CORRECTED_R_EA_VS_LR", False), "OPERA (adapted)", "Logistic regression", None),
 ]
 ROUTING_ROWS = [
     (None, "Learned routing, adapted national encoder.", "", None),
@@ -138,15 +139,30 @@ def main() -> None:
     parser.add_argument("--archive", type=Path, default=REPO / "scratch/download_cutoff_recovery.zip")
     parser.add_argument("--legacy-numbers", type=Path, default=REPO / "paper/tables/generated/paper_numbers.json")
     parser.add_argument("--output-dir", type=Path, default=REPO / "paper/tables/generated")
+    parser.add_argument("--addons", type=Path, default=REPO / "scratch/download_paper_addons_20261129.zip")
     args = parser.parse_args()
     zf = zipfile.ZipFile(args.archive)
+    archives = {REG: zf, CORE: zf, EXT: zf}
+    if args.addons.exists():
+        archives[ADD] = zipfile.ZipFile(args.addons)
     wanted = {}
     for source, *_ in ROWS + ROUTING_ROWS:
         if isinstance(source, tuple):
             wanted.setdefault(source[0], set()).add(source[1])
     legacy = json.loads(args.legacy_numbers.read_text())["numbers"]
     values, provenance = {}, []
-    scopes = {scope: read_scope(zf, scope, codes) for scope, codes in wanted.items()}
+    scopes = {}
+    for scope, codes in wanted.items():
+        try:
+            scopes[scope] = read_scope(archives[scope], scope, codes)
+        except KeyError:  # add-on package absent or without contrasts yet: rows stay pending
+            scopes[scope] = None
+    # Rows whose comparison is not (yet) available are rendered as pending, never filled otherwise.
+    for rows in (ROWS, ROUTING_ROWS):
+        for i, (source, candidate, reference, note) in enumerate(rows):
+            if isinstance(source, tuple) and (scopes.get(source[0]) is None
+                                              or source[1] not in set(scopes[source[0]][0].contrast)):
+                rows[i] = ("pending", candidate, reference, f"{source[1]} not yet available")
     for rows, index, (source, candidate, reference, note) in [
             (rows, i, r) for rows in (ROWS, ROUTING_ROWS) for i, r in enumerate(rows)]:
         if source is None or source == "pending":

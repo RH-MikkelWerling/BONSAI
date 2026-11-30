@@ -63,6 +63,8 @@ def render(recipe_dir: Path, ids, out: Path, mark=None):
         kwargs.update(entry.get("options") or {})
         fig = function(entry["function"])(**kwargs, mark=mark)
         thesis_headings(fig)
+        from opera.run.paper_story_figures import align_panel_titles
+        align_panel_titles(fig)
         out.mkdir(parents=True, exist_ok=True)
         fig.savefig(out / f"{entry['id']}.pdf")
         fig.savefig(out / f"{entry['id']}.png", dpi=200)

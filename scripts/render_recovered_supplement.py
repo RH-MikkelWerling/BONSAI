@@ -194,14 +194,18 @@ def task_organisation_corrections(root: Path, out: Path):
     order = od._within_group_order(corrections, family, od._domain_order())
     disease_order = od._within_group_order(disease_sim, lineage, od._lineage_order())
     limit = _limit(corrections, disease_sim)
-    width, size, small = 7.2, 4.25, 2.9
-    height = 0.42 + size + 1.05 + 0.45 + small + 0.75
+    # 30 Nov: colour bar under B (shared scale stated in its label), B larger and centred under A,
+    # so the gap between the panels holds only A's statistic line and B's heading.
+    width, size, small = 7.2, 4.25, 3.5
+    gap = 0.85
+    height = 0.42 + size + gap + small + 0.85
     fig = plt.figure(figsize=(width, height))
     top = lambda inches: 1 - inches / height  # noqa: E731
     a = fig.add_axes([1.6 / width, top(0.42 + size), size / width, size / height])
-    lower = 0.42 + size + 1.05 + 0.45 + small
-    b = fig.add_axes([2.25 / width, top(lower), small / width, small / height])
-    cax = fig.add_axes([(1.6 + (size - 1.9) / 2) / width, top(0.42 + size + 0.62), 1.9 / width, 0.07 / height])
+    lower = 0.42 + size + gap + small
+    b_left = 1.6 + (size - small) / 2
+    b = fig.add_axes([b_left / width, top(lower), small / width, small / height])
+    cax = fig.add_axes([(b_left + (small - 1.9) / 2) / width, top(lower + 0.44), 1.9 / width, 0.07 / height])
     image = od._taxonomy_heatmap(a, corrections, family, order=order, label_fn=od._outcome_label,
                                  group_label=od._short_domain, limit=limit, group_names="right",
                                  fontsize=4.6, cmap=od.CORRECTION_SIMILARITY_CMAP)
@@ -303,7 +307,9 @@ def correction_value(root: Path, out: Path, *, cell_effects=None):
 
 
 def _save(fig, stem: Path):
+    from opera.run.paper_story_figures import align_panel_titles
     stem.parent.mkdir(parents=True, exist_ok=True)
+    align_panel_titles(fig)
     fig.savefig(stem.with_suffix(".pdf"))
     fig.savefig(stem.with_suffix(".png"), dpi=200)
     plt.close(fig)

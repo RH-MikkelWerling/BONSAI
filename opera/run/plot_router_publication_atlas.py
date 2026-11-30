@@ -28,7 +28,7 @@ setup_style()
 FAMILY_SHORT_NAMES = {
     "Disease course and later malignancy": "Disease course",
     "Infection and antimicrobial use": "Infection",
-    "Erythroid abnormalities and transfusion": "Erythroid",
+    "Erythroid abnormalities and transfusion": "Red cells",
     "White-cell abnormalities": "White cells",
     "Platelet and severe cytopenia": "Platelets",
     "Kidney injury and renal support": "Kidney",

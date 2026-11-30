@@ -24,7 +24,7 @@ from scipy.ndimage import gaussian_filter
 
 GHOST = ListedColormap(["#F1F3F5"])
 
-PER_PAGE = 12
+PER_PAGE = 15  # 30 Nov: five rows per page (was 12), so pages fill
 WIDEN = 4.0  # (calibration maps) final bandwidth as a multiple of the grids' (0.009 of the axis range, 7.2 squares)
 SIGMA = 0.009 * 800
 TARGET_EVENTS = 10.0  # expected events a typical square's observed estimate should rest on
@@ -104,7 +104,7 @@ def main():
         # As the earlier gallery: each clinical domain named above a rule spanning its outcomes in the
         # row (repeated where a domain continues), and each outcome's name and average centred above
         # its pair of maps.
-        head, row_h, key_h = 0.05, panel + 0.86, 0.62
+        head, row_h, key_h = 0.05, panel + 0.80, 0.62
         height = head + rows * row_h + key_h
         fig = plt.figure(figsize=(width, height))
         image = None

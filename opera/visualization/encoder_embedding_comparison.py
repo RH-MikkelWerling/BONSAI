@@ -593,7 +593,7 @@ MIXED_COLOUR = "#E3E6EA"  # cells where no disease group dominates; lighter than
 def figure_encoder_maps_v2(cells, meta, *, model_order=None, model_labels=None, metrics=None,
                            rows=("disease", "ipi", "predicted", "mortality"), width=6.9, horizon=365,
                            pixels=800, other_below=0.02, row_rules=False, panel_notes=False,
-                           row_titles=None, risk_label=None, mixed_below=0.4):
+                           row_titles=None, risk_label=None, mixed_below=0.4, trim_vertical=True, keys="right"):
     """Encoder maps from ``map_grids`` aggregates, drawn like the outcome gallery (Figures S24-S29).
 
     One column per encoder (maps aligned to the adapted encoder's, one shared frame) and one row per
@@ -640,11 +640,31 @@ def figure_encoder_maps_v2(cells, meta, *, model_order=None, model_labels=None, 
     ncol, nrow = len(models), len(rows)
     m_meta = meta.set_index("model")
     metric_rows = metrics.set_index("model") if metrics is not None else None
-    left, right, wspace = 0.02, 0.98, 0.05
+    # keys="right" (30 Nov): each row's key sits to its right, so rows stack without gaps.
+    left, right, wspace = (0.02, 0.79, 0.05) if keys == "right" else (0.02, 0.98, 0.05)
     panel = width * (right - left) / (ncol + wspace * (ncol - 1))
+    # Panels share one square frame; trim it vertically to the rows any map occupies, so the
+    # row heading sits on its maps instead of above empty frame (30 Nov).
+    ylim, panel_h = None, panel
+    if trim_vertical:
+        occ = cells[(cells.layer == "count") & (cells.value > 0)]
+        spans = []
+        for model in models:
+            r = m_meta.loc[model]; g = int(r.grid); part = occ[occ.model == model]
+            if len(part):
+                spans.append((r.y0 + part.iy.min() * (r.y1 - r.y0) / g,
+                              r.y0 + (part.iy.max() + 1) * (r.y1 - r.y0) / g))
+        if spans:
+            y_lo, y_hi = min(v[0] for v in spans), max(v[1] for v in spans)
+            pad = 0.02 * (y_hi - y_lo)
+            ylim = (y_lo - pad, y_hi + pad)
+            r0 = m_meta.loc[models[0]]
+            panel_h = panel * (ylim[1] - ylim[0]) / (r0.x1 - r0.x0)
     # Vertical layout in inches from the top: names, then per row a header, the maps and, under the
     # disease and IPI rows, their own key; the shared mortality key goes under the last row.
     top_names, header, sub_h, key_row, last_key = 0.20, 0.27, 0.17, 0.40, 0.62
+    if keys == "right":
+        key_row, last_key = 0.0, 0.08
     slots, cursor = {}, top_names
     # Rows with a note under each map heading (average risk, "grey: no index recorded"). Off by default:
     # those facts belong in the caption (Mikkel, 18 Nov).
@@ -652,7 +672,7 @@ def figure_encoder_maps_v2(cells, meta, *, model_order=None, model_labels=None, 
     for layer in rows:
         cursor += header + (sub_h if has_sub.get(layer, True) else 0.0)
         slots[layer] = cursor
-        cursor += panel + (key_row if layer in ("disease", "ipi") else 0.0)
+        cursor += panel_h + (key_row if layer in ("disease", "ipi") else 0.0)
         if layer == "support_band":
             cursor += last_key
         if layer in ("predicted", "mortality") and layer == [r for r in rows if r in ("predicted", "mortality")][-1] and "support_band" in rows:
@@ -666,7 +686,7 @@ def figure_encoder_maps_v2(cells, meta, *, model_order=None, model_labels=None, 
 
     def place(ri, mi):
         top = slots[rows[ri]]
-        return fig.add_axes([left + mi * pw * (1 + wspace), 1 - (top + panel) / H, pw, panel / H])
+        return fig.add_axes([left + mi * pw * (1 + wspace), 1 - (top + panel_h) / H, pw, panel_h / H])
 
     def lattice(model, layer, key=""):
         g = int(m_meta.loc[model, "grid"])
@@ -741,7 +761,7 @@ def figure_encoder_maps_v2(cells, meta, *, model_order=None, model_labels=None, 
                         f"neighbourhood AUC {metric_rows.loc[model].neighbourhood_mortality_auc:.2f}"
             _map_axis(ax)
             ax.set_xlim(extent[:2])
-            ax.set_ylim(extent[2:])
+            ax.set_ylim(ylim if ylim else extent[2:])
             if sub and panel_notes:
                 ax.set_title(sub, fontsize=7.2, pad=2, color=_INK2, loc="center")
     fig.canvas.draw()
@@ -765,11 +785,43 @@ def figure_encoder_maps_v2(cells, meta, *, model_order=None, model_labels=None, 
             fig.text(first.x0, y - 0.02 / H, f"{chr(65 + ri)}   {name}", fontsize=9.6, fontweight="bold",
                      color=_INK, va="bottom", ha="left")
     # Each key sits under the row it explains; the mortality key, shared by both risk rows, at the bottom.
+    if keys == "right":
+        x_key = right + 0.02
+        if "disease" in rows:
+            mid = slots["disease"] + panel_h / 2
+            handles = [Patch(fc=disease_colours[d], ec="none", label=str(d)) for d in diseases]
+            handles.append(Patch(fc=MIXED_COLOUR, ec="none", label=f"Mixed (none ≥{100 * mixed_below:.0f}%)"))
+            fig.legend(handles=handles, loc="center left", bbox_to_anchor=(x_key, 1 - mid / H), ncol=1,
+                       frameon=False, fontsize=7.0, handlelength=1.0, handleheight=0.8, labelspacing=0.35,
+                       borderaxespad=0)
+
+        def vertical_key(image, y_top, y_bottom, ticks, labels, label):
+            span = y_bottom - y_top
+            cax = fig.add_axes([x_key + 0.005, 1 - (y_bottom - 0.12 * span) / H, 0.016, 0.76 * span / H])
+            cb = fig.colorbar(image, cax=cax, orientation="vertical")
+            cb.set_ticks(ticks, labels=labels)
+            cb.set_label(label, fontsize=7.0, color=_INK2, labelpad=3)
+            cb.ax.minorticks_off()
+            cb.ax.tick_params(labelsize=6.6, length=0, colors=_INK2, pad=2)
+            cb.outline.set_visible(False)
+
+        if "ipi" in images:
+            vertical_key(images["ipi"], slots["ipi"], slots["ipi"] + panel_h, range(len(IPI_LEVELS)), IPI_LEVELS,
+                         "Mean risk group\n(disease's own index)")
+        if "risk" in images:
+            vertical_key(images["risk"], slots[risk_rows[0]], slots[risk_rows[-1]] + panel_h,
+                         [0.25, 0.5, 1, 2, 4], ["¼×", "½×", "average", "2×", "4×"],
+                         risk_label or "One-year mortality\nrelative to the observed average")
+        if "support" in images:
+            vertical_key(images["support"], slots["support_band"], slots["support_band"] + panel_h, range(7),
+                         ["<5", "5–9", "10–19", "20–24", "25–49", "50–99", "≥100"], "Effective sample size")
+        return fig
+
     def key_axes(y_top):
         return fig.add_axes([0.30, 1 - (y_top + 0.17) / H, 0.40, 0.07 / H])
 
     if "disease" in rows:
-        y = slots["disease"] + panel + 0.06
+        y = slots["disease"] + panel_h + 0.06
         handles = [Patch(fc=disease_colours[d], ec="none", label=str(d)) for d in diseases]
         handles.append(Patch(fc=MIXED_COLOUR, ec="none", label=f"Mixed (none ≥{100 * mixed_below:.0f}%)"))
         fig.legend(handles=handles,
@@ -779,9 +831,9 @@ def figure_encoder_maps_v2(cells, meta, *, model_order=None, model_labels=None, 
     for key in ("ipi", "risk", "support"):
         if key not in images:
             continue
-        y = (slots["ipi"] + panel - 0.02 if key == "ipi" else
-             slots["support_band"] + panel + 0.02 if key == "support" else
-             slots[risk_rows[-1]] + panel + 0.02)
+        y = (slots["ipi"] + panel_h - 0.02 if key == "ipi" else
+             slots["support_band"] + panel_h + 0.02 if key == "support" else
+             slots[risk_rows[-1]] + panel_h + 0.02)
         cb = fig.colorbar(images[key], cax=key_axes(y), orientation="horizontal")
         if key == "risk":
             cb.set_ticks([0.25, 0.5, 1, 2, 4], labels=["¼×", "½×", "average", "2×", "4×"])

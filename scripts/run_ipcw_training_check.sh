@@ -40,9 +40,9 @@ case "${1:-status}" in
   results)
     # High-RAM CPU allocation: paired contrasts in the corrected results machinery, then package.
     python scripts/check_results_resources.py --minimum-free-gib 96 --require-no-coordinator
-    python -u -m opera.run.ipcw_training_check results --root "$root" 2>&1 \
+    python -u -m opera.run.ipcw_training_check results --root "$root" "${@:2}" 2>&1 \
       | tee -a "logs/ipcw_training_results_${stamp}.log" ;;
   package)
-    python -u -m opera.run.ipcw_training_check package --root "$root" ;;
+    python -u -m opera.run.ipcw_training_check package --root "$root" "${@:2}" ;;
   *) echo 'Use: prepare | fit | fit-neural | fit-tabular | status | results | package' >&2; exit 2 ;;
 esac

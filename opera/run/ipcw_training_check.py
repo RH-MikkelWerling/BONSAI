@@ -434,7 +434,9 @@ def status(root):
     return dict(scope=SCOPE, model=ALIAS, fit=state, run=str(run), tabular_model=TABULAR_ALIAS,
                 tabular=states, tabular_total=sum(states.values()),
                 analysis='complete' if (base/'analysis/results/analysis_manifest.json').is_file() else 'pending',
-                download=str(archive) if archive.is_file() else None)
+                download=str(archive) if archive.is_file() else None,
+                analysis_neural='complete' if (base/'analysis_neural/results/analysis_manifest.json').is_file()
+                else 'pending')
 
 
 # ── Results ───────────────────────────────────────────────────────────────
@@ -500,7 +502,8 @@ def tabular_artifacts(base, receipt, declarations):
     return artifacts, waiting
 
 
-def prepare_analysis(root):
+def prepare_analysis(root, neural_only=False):
+    """neural_only: R_EA_IPCW vs R_EA alone (no XP_IPCW fits needed), in analysis_neural/."""
     from opera.run.cutoff_recovery_results import rebound_artifacts, deduplicate_artifacts
     root = Path(root).resolve()
     receipt = registry(root)
@@ -513,7 +516,7 @@ def prepare_analysis(root):
     if sha(Path(plan['analyses'])) != plan['analyses_sha256']:
         raise ValueError('Registered analysis inventory changed')
     sources = read(plan['analyses'])
-    wanted = {REFERENCE, TABULAR_REFERENCE}
+    wanted = {REFERENCE} if neural_only else {REFERENCE, TABULAR_REFERENCE}
     declarations = [d for source in sources for d in source['artifacts']
                     if d['artifact']['model'] in wanted and int(d['artifact'].get('seed', 42)) == 42
                     and d['artifact'].get('split') in SPLITS]
@@ -534,26 +537,33 @@ def prepare_analysis(root):
         if not Path(declaration['path']).is_file():
             raise FileNotFoundError(declaration['path'])
         artifacts.append(declaration)
-    xp = [a for a in artifacts if a['model'] == TABULAR_REFERENCE]
-    tabular, pending = tabular_artifacts(base, receipt, xp)
-    if pending:
-        return dict(status='waiting', tabular=pending[:20], n_tabular_waiting=len(pending))
-    artifacts.extend(tabular)
-    output = base/'analysis'
+    tabular = []
+    if not neural_only:
+        xp = [a for a in artifacts if a['model'] == TABULAR_REFERENCE]
+        tabular, pending = tabular_artifacts(base, receipt, xp)
+        if pending:
+            return dict(status='waiting', tabular=pending[:20], n_tabular_waiting=len(pending))
+        artifacts.extend(tabular)
+    contrasts = {'IPCW_MINUS_R_EA': CONTRASTS['IPCW_MINUS_R_EA']} if neural_only else dict(CONTRASTS)
+    output = base/analysis_name(neural_only)
     output.mkdir(parents=True, exist_ok=True)
     config = read(sources[0]['source'])
     manifest = read(config['contrast_manifest'])
-    manifest['essential_contrasts'] = {'ipcw_training_check': dict(CONTRASTS)}
+    manifest['essential_contrasts'] = {'ipcw_training_check': contrasts}
     immutable(output/'contrasts.yaml', manifest)
     config.update(artifacts=deduplicate_artifacts(artifacts), contrast_manifest=str(output/'contrasts.yaml'),
         extra_contrasts={}, opera_model=None, route_weights=None, design_search=False,
         strategy_candidates=[], clinical_threshold_artifacts=[], identity_date_sensitivity=False,
         stratified_reanalysis={}, patient_groups={}, operating_points={'rules': [], 'pairs': []},
-        patient_gain_contrasts=[], contrast_touch_models=[ALIAS, TABULAR_ALIAS], coverage_roster=None,
+        patient_gain_contrasts=[], contrast_touch_models=[ALIAS] if neural_only else [ALIAS, TABULAR_ALIAS], coverage_roster=None,
         compute_inventory=None)
     immutable(output/'analysis.yaml', config)
-    return dict(status='ready', analysis=str(output/'analysis.yaml'), scope=SCOPE, contrasts=CONTRASTS,
+    return dict(status='ready', analysis=str(output/'analysis.yaml'), scope=SCOPE, contrasts=contrasts,
                 n_tabular_cells=len(tabular))
+
+
+def analysis_name(neural_only):
+    return 'analysis_neural' if neural_only else 'analysis'
 
 
 def calibration_by_horizon(results):
@@ -608,7 +618,7 @@ def weight_summaries(base, receipt):
     return ([neural[-1]] if neural else []) + [tabular]
 
 
-def package(root):
+def package(root, neural_only=False):
     from opera.run.cutoff_recovery_results import AGGREGATES
     from opera.evaluation.aggregate_export_files import aggregate_export_paths
     from opera.run.package_figure_review import PATIENT_COLUMNS
@@ -617,7 +627,8 @@ def package(root):
     if receipt is None:
         raise ValueError('Run prepare first')
     base = directory(root)
-    results = base/'analysis/results'
+    analysis = base/analysis_name(neural_only)
+    results = analysis/'results'
     if not (results/'analysis_manifest.json').is_file():
         raise ValueError('IPCW analysis not complete; run results first')
     calibration_by_horizon(results)
@@ -630,12 +641,13 @@ def package(root):
                 raise ValueError(f'Patient column in aggregate export: {path}')
         return path
 
-    target = base/'download_ipcw_training_check.zip'
+    target = base/('download_ipcw_training_check_neural.zip' if neural_only
+                   else 'download_ipcw_training_check.zip')
     temporary = target.with_suffix('.writing')
     with ZipFile(temporary, 'w', ZIP_DEFLATED) as archive:
         for path in aggregate_export_paths(results, AGGREGATES | {'ipcw_calibration_by_horizon.csv'}):
             archive.write(safe(path), f'analysis/{path.name}')
-        archive.write(base/'analysis/contrasts.yaml', 'analysis/contrasts.yaml')
+        archive.write(analysis/'contrasts.yaml', 'analysis/contrasts.yaml')
         for path in weight_summaries(base, receipt):
             archive.write(safe(path), f'weights/{path.name}')
         archive.write(base/'manifest.yaml', 'manifest.yaml')
@@ -654,6 +666,8 @@ def main():
     p.add_argument('--xp-tabular-dir', type=Path, default=None,
                    help='Registered pooled XGBoost root (default: auto-detected by matching registered XP predictions)')
     p.add_argument('--wait-hours', type=float, default=24)
+    p.add_argument('--neural-only', action='store_true',
+                   help='results/package: R_EA_IPCW vs R_EA only, without the XP_IPCW fits')
     a = p.parse_args()
     root = a.root.resolve()
     if a.stage == 'prepare':
@@ -674,14 +688,14 @@ def main():
         print(json.dumps({s: list(states.values()).count(s) for s in set(states.values())}), flush=True)
     elif a.stage == 'results':
         from opera.run.cutoff_recovery_results import run_analysis
-        report = prepare_analysis(root)
+        report = prepare_analysis(root, a.neural_only)
         print(json.dumps(report, indent=2), flush=True)
         if report['status'] != 'ready':
             raise SystemExit(3)
         run_analysis(Path(report['analysis']).parent)
-        package(root)
+        package(root, a.neural_only)
     elif a.stage == 'package':
-        package(root)
+        package(root, a.neural_only)
 
 
 if __name__ == '__main__':

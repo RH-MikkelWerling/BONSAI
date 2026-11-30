@@ -24,12 +24,12 @@ DOMAINS={
     'Calcium and magnesium':'Calcium / magnesium',
     'Cardiovascular and thrombotic events':'Cardiovascular / thrombosis',
     'Disease course and later malignancy':'Disease course / malignancy',
-    'Erythroid findings and transfusion':'Erythroid / transfusion',
+    'Erythroid findings and transfusion':'Red cells',
     'Infection and antimicrobial use':'Infection / antimicrobials',
     'Liver injury and coagulation':'Liver / coagulation',
     'Lymphocyte and eosinophil counts':'Lymphocytes / eosinophils',
     'Metabolic and cell-turnover markers':'Metabolic / cell turnover',
-    'Neutrophil, white-cell and platelet findings':'Neutrophils / WBC / platelets',
+    'Neutrophil, white-cell and platelet findings':'White cells/platelets',
     'Renal injury and support':'Kidney',
     'Sodium and potassium':'Sodium / potassium'}
 

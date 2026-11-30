@@ -318,9 +318,12 @@ def fig4_population(b: Bundle, cells_path: Path, out: Path):
               # 29 Nov: national vs cohort encoder (E1); the adapted-vs-cohort comparison (E3) has
               # no corrected paired estimate, and the text reports the national step.
               ("E1", "Sequence model", "national vs cohort encoder", NAT)]
-    fig = plt.figure(figsize=(6.4, 2.95))
-    g = fig.add_gridspec(1, 4, width_ratios=[1, 1, 0.10, 1], left=0.1, right=0.99, top=0.74, bottom=0.19,
-                         wspace=0.30)
+    # 30 Nov: panel D, the national-encoder gain by disease (promoted from the supplement), runs
+    # under A-C at full width; diseases ordered by training patients, smallest on the left.
+    H = 5.6
+    fig = plt.figure(figsize=(6.4, H))
+    g = fig.add_gridspec(1, 4, width_ratios=[1, 1, 0.10, 1], left=0.1, right=0.99, top=1 - 0.76 / H,
+                         bottom=1 - 2.62 / H, wspace=0.30)
     first = fig.add_subplot(g[0])
     axes = [first, fig.add_subplot(g[1], sharey=first), fig.add_subplot(g[3], sharey=first)]
     xs = np.arange(len(BINS))
@@ -339,13 +342,41 @@ def fig4_population(b: Bundle, cells_path: Path, out: Path):
     axes[0].set_ylabel("Δ time-dependent AUC (95% CI)", fontsize=LABEL_SIZE)
     axes[0].yaxis.set_major_locator(MultipleLocator(0.05))
     axes[0].yaxis.set_major_formatter(FuncFormatter(lambda v, _: "0" if abs(v) < 1e-12 else minus(f"{v:+.2f}")))
-    fig.text(0.545, 0.03, "Training events for the task", ha="center", fontsize=LABEL_SIZE, color=INK2)
+    fig.text(0.545, 1 - 2.98 / H, "Training events for the task", ha="center", fontsize=LABEL_SIZE, color=INK2)
     # one bracket over each kind of borrowing
     for (first, last), label in (((0, 1), "Pooling across diseases"), ((2, 2), "Pretraining on the population")):
         x0, x1 = axes[first].get_position().x0, axes[last].get_position().x1
-        y = 0.905
-        fig.add_artist(Line2D([x0, x1], [y - 0.025, y - 0.025], transform=fig.transFigure, color=INK2, lw=0.7))
+        y = 1 - 0.28 / H
+        fig.add_artist(Line2D([x0, x1], [y - 0.07 / H, y - 0.07 / H], transform=fig.transFigure, color=INK2, lw=0.7))
         fig.text((x0 + x1) / 2, y, label, ha="center", va="bottom", fontsize=9.0, color=INK, style="italic")
+    # D: national vs cohort encoder by disease (as supp_population_disease, compact).
+    cells = pd.read_csv(cells_path, low_memory=False, usecols=lambda c: c in {"cohort", "outcome", "horizon_days",
+                        "contrast", "n_events_train", "n_patients_train", "split", "metric", "gain"})
+    size = pf._support_totals(cells, "cohort", pf.ALL_HORIZONS).sort_values()
+    drows = b.by("E1", "cohort")
+    alias = {"Amyloidosis": "AMYLOIDOSIS", "Solitary plasmacytoma": "SolM", "Transformed FL": "TRANSFORMED_FL"}
+    short = {"Solitary plasmacytoma": "Sol. plasm.", "Transformed FL": "tFL", "Amyloidosis": "Amyloid."}
+    present = [d for d in size.index if alias.get(d, d) in drows.index]
+    dx = fig.add_axes([axes[0].get_position().x0, 1 - 5.0 / H, axes[2].get_position().x1 - axes[0].get_position().x0,
+                       1.45 / H])
+    for i, d in enumerate(present):
+        r = drows.loc[alias.get(d, d)]
+        sure = bool(r.lower > 0 or r.upper < 0)
+        lo, hi = max(r.lower, -0.1), min(r.upper, 0.2)
+        dx.plot([i, i], [lo, hi], color=lighten(NAT, 0.45), lw=1.8, solid_capstyle="round", zorder=2)
+        dx.scatter([i], [r.gain], marker="D", s=24, color=NAT if sure else "white",
+                   edgecolor="white" if sure else NAT, linewidth=0.8 if sure else 1.0, zorder=3)
+    dx.axhline(0, color=ZERO, lw=0.8, zorder=1)
+    dx.axhline(b.row("E1").gain, color=lighten(NAT, 0.5), lw=0.9, ls=(0, (3, 2)), zorder=1)
+    dx.set_xticks(range(len(present)), [short.get(d, d) for d in present], rotation=60, ha="right", fontsize=7.2)
+    dx.set_xlim(-0.6, len(present) - 0.4)
+    dx.set_ylim(-0.1, 0.2)
+    dx.yaxis.set_major_locator(MultipleLocator(0.1))
+    dx.yaxis.set_major_formatter(FuncFormatter(lambda v, _: "0" if abs(v) < 1e-12 else minus(f"{v:+.1f}")))
+    tidy(dx)
+    dx.set_ylabel("Δ AUC (95% CI)", fontsize=LABEL_SIZE)
+    title(dx, "D", "Sequence model, by disease", "national vs cohort encoder; fewest training patients on the left;"
+          " open where the interval includes zero", keep_sub=True)
     _save(fig, out / "fig4_population")
 
 
@@ -394,7 +425,7 @@ def supp_population_disease(b: Bundle, cells_path: Path, out: Path):
 # -- Figure 5: how to borrow ------------------------------------------------------------
 def fig5_specialise(b: Bundle, out: Path):
     fig = plt.figure(figsize=(6.4, 6.4))
-    g = fig.add_gridspec(2, 2, height_ratios=[1, 1.15], hspace=0.62, wspace=0.42, left=0.11, right=0.975,
+    g = fig.add_gridspec(2, 2, height_ratios=[1, 1.15], hspace=0.36, wspace=0.42, left=0.11, right=0.975,
                          top=0.92, bottom=0.08)
     panels = [(fig.add_subplot(g[0, 0]), "A", "OPERA's specialised parts", "OPERA minus the joint model",
                ["EXT_ARCH_L", "EXT_ARCH_E", "EXT_ARCH_EA"], OPERA, "o", 3, 0.005),
@@ -484,7 +515,7 @@ def fig6_clinical(clinical: Path, out: Path, variant="dots",
     m = pd.read_csv(clinical / "matched_risk_and_auc.csv").set_index("score_id")
     population = _population_survival(figures)
     fig = plt.figure(figsize=(6.4, 6.1))
-    g = fig.add_gridspec(2, 3, width_ratios=[1.45, 0.62, 0.62], height_ratios=[1, 0.3], wspace=0.12, hspace=0.62,
+    g = fig.add_gridspec(2, 3, width_ratios=[1.45, 0.62, 0.62], height_ratios=[1, 0.3], wspace=0.12, hspace=0.36,
                          left=0.27, right=0.975, top=0.9, bottom=0.08)
     ax = fig.add_subplot(g[0, 0])
     n = len(CLINICAL_ROWS)
@@ -777,7 +808,7 @@ def _group_order(b: Bundle):
 
 def supp_tabular(b: Bundle, out: Path):
     fig = plt.figure(figsize=(6.4, 6.4))
-    g = fig.add_gridspec(2, 1, height_ratios=[1.5, 1], hspace=0.62, left=0.2, right=0.975, top=0.93, bottom=0.08)
+    g = fig.add_gridspec(2, 1, height_ratios=[1.5, 1], hspace=0.34, left=0.2, right=0.975, top=0.93, bottom=0.08)
     ax = fig.add_subplot(g[0])
     order = _group_order(b)
     for k, (c, label, col) in enumerate(TAB_SERIES):
@@ -1077,8 +1108,53 @@ def supp_label_efficiency(fractions: Path, out: Path):
     _save(fig, out / "supp_label_efficiency")
 
 
+PANEL_LABEL = __import__("re").compile(r"^[A-H]\s")
+
+
+def align_panel_titles(fig):
+    """Panel labels at the outer left edge of their panel (30 Nov, house style): each
+    left-aligned 'A  Title' moves to the left edge of the axes' y tick labels and y label,
+    and an italic subtitle annotated at the axes' left edge moves with it."""
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    for ax in [*fig.axes, *(c for a_ in fig.axes for c in getattr(a_, "child_axes", []))]:
+        t = ax._left_title
+        if not PANEL_LABEL.match(t.get_text() or ""):
+            continue
+        def outer(axis):
+            x = axis.bbox.x0
+            if axis.yaxis.get_visible():
+                box = axis.yaxis.get_tightbbox(renderer)
+                if box is not None and box.width > 0:
+                    x = min(x, box.x0)
+            return x
+        candidates = [*fig.axes, *(c for a_ in fig.axes for c in getattr(a_, "child_axes", []))]
+        unlabelled = [o for o in candidates if o is not ax and o.get_visible()
+                      and not PANEL_LABEL.match(o._left_title.get_text() or "")]
+        # The panel: the titled axes and unlabelled axes stacked in its column (a strip above
+        # a heatmap), plus unlabelled side strips just left of any of them (row names drawn on
+        # a support strip). The label goes to the outer edge of all of that.
+        group = [ax] + [o for o in unlabelled if abs(o.bbox.x0 - ax.bbox.x0) < 2]
+        left = min(outer(g) for g in group)
+        for member in group:
+            for other in unlabelled:
+                ob, mb = other.bbox, member.bbox
+                overlap = min(ob.y1, mb.y1) - max(ob.y0, mb.y0)
+                if (ob.x1 <= mb.x0 + 2 and mb.x0 - ob.x1 < 0.3 * fig.dpi
+                        and overlap > 0.5 * min(ob.height, mb.height)):
+                    left = min(left, outer(other))
+        x = (left - ax.bbox.x0) / ax.bbox.width
+        old = t.get_position()[0]
+        t.set_x(x)
+        for child in ax.texts:
+            if (getattr(child, "xycoords", None) == "axes fraction"
+                    and abs(child.xy[0] - old) < 1e-9 and child.get_style() == "italic"):
+                child.xy = (x, child.xy[1])
+
+
 def _save(fig, stem: Path):
     stem.parent.mkdir(parents=True, exist_ok=True)
+    align_panel_titles(fig)
     fig.savefig(stem.with_suffix(".pdf"))
     fig.savefig(stem.with_suffix(".png"), dpi=200)
     plt.close(fig)

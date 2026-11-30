@@ -90,7 +90,9 @@ def one_job(root, digest):
             evaluations.append(result)
             directory = Path(result['prediction_directory'])
             records.extend([directory/'evaluation_complete.json', directory/'direct_cr_predictions.parquet'])
-            if raw['cutoff_recovery'].get('export_embeddings'):
+            # Unaffected national (origin E) recipes cloned by add-ons carry no
+            # cutoff_recovery block; their embedding export is not fingerprinted.
+            if (raw.get('cutoff_recovery') or {}).get('export_embeddings'):
                 records.extend([directory/'patient_embeddings.npz', directory/'patient_embeddings.metadata.json'])
         for split in job.get('removal_splits', []):
             args.split = split
