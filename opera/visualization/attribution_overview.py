@@ -300,11 +300,11 @@ def figure_attribution_structure(similarity, restrictions=None, *, outcome_restr
     if has_b and outcome_restrictions.duplicated(["outcome", "restriction"]).any():
         raise ValueError("Select one restriction horizon: duplicate outcome/restriction rows")
 
-    height = max(5.4, 0.12 * len(rows) + 2.05)
+    height = max(5.4, 0.12 * len(rows) + 2.65)  # 30 Nov: +0.6 in for B's full column names
     fig = plt.figure(figsize=(11.0 if has_b else 9.2, height))
     grid = fig.add_gridspec(1, 2 if has_b else 1,
                             width_ratios=[2.05, 1.35] if has_b else [1],
-                            left=0.25 if has_b else 0.29, right=0.985, top=1 - 1.25 / height,
+                            left=0.25 if has_b else 0.29, right=0.985, top=1 - 1.85 / height,
                             bottom=1.10 / height, wspace=0.16)
     ax = fig.add_subplot(grid[0])
     cmap = RISK_CMAP.reversed().copy()
@@ -336,7 +336,7 @@ def figure_attribution_structure(similarity, restrictions=None, *, outcome_restr
     for spine in ax.spines.values():
         spine.set_visible(False)
     abox = ax.get_position()
-    title_y = 1 + 1.02 / (abox.height * height)
+    title_y = 1 + 1.62 / (abox.height * height)
     _title(ax, "A", "Agreement in episode attributions", y=title_y, pad=0)
     fig.agreement_medians = {"within": within, "between": between}
     fig.attribution_outcome_order = tuple(outcomes)
@@ -378,14 +378,20 @@ def figure_attribution_structure(similarity, restrictions=None, *, outcome_restr
         bx.grid(False)
         for start in headers:
             bx.axhspan(start - 0.5, start + 0.5, color="white", lw=0)
-        # Missing outcome estimates are visibly distinct from a zero change.
+        # Each cell carries its value (30 Nov, as Figure 8B); missing estimates show a dash,
+        # visibly distinct from a zero change.
         for i, o in enumerate(rows):
             if o is not None:
                 for j, value in enumerate(table.iloc[i]):
                     if not np.isfinite(value):
                         bx.text(j, i, "–", ha="center", va="center", fontsize=5.5,
                                 color=PALETTE["ink_muted"])
-        column_labels = [RESTRICTION_SHORT.get(n, textwrap.fill(n, 9)).replace("\n", " ")
+                    else:
+                        bx.text(j, i, f"{value:.1f}".replace("-", "−"), ha="center", va="center",
+                                fontsize=4.6,
+                                color="white" if abs(value) > .6 * limit else PALETTE["ink"])
+        # Full restriction names, as in Figure 8B.
+        column_labels = [re.sub(r"^Last (\d+) days hidden$", r"Without last \1 days", n)
                          for n in restriction_names]
         bx.set_xticks([])
         bx.xaxis.tick_top()
@@ -408,7 +414,7 @@ def figure_attribution_structure(similarity, restrictions=None, *, outcome_restr
             sx.grid(False)
             for j, value in enumerate(summary):
                 if np.isfinite(value):
-                    sx.text(j, 0, f"{value:+.1f}", ha="center", va="center", fontsize=6,
+                    sx.text(j, 0, f"{value:.1f}".replace("-", "−"), ha="center", va="center", fontsize=6,
                             color="white" if abs(value) > .6 * limit else PALETTE["ink"])
             bx.text(-.03, 1 + .15 / (bbox.height * height), "All outcomes",
                     transform=bx.transAxes, ha="right", va="center", fontsize=6,

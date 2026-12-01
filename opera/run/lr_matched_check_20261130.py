@@ -47,9 +47,12 @@ REGISTERED_RATE = 0.05
 MATCHED_RATE = 0.1
 REQUIRED = ('J_L', 'J_OA_OWN_L', 'J_E', 'R_E', 'J_EA', 'R_EA')
 FRACTIONS = ('J_EA_F10', 'J_EA_F25', 'J_EA_F50')
+# Second-seed refits of the registered cohort fits (any seed label): the seed-noise reference
+# against which the encoder-rate sensitivity is read. Optional: used only if declared.
+SEED_TWINS = {'J_s43_L': ('J_L', 'SEED_J'), 'J_OA_OWN_s43_L': ('J_OA_OWN_L', 'SEED_OAOWN')}
 
 
-def contrast_family(fractions=()):
+def contrast_family(fractions=(), seed_twins=()):
     """Pre-specified contrasts (docs/LR_MATCHED_CHECK_20261130.md)."""
     contrasts = {
         # Sensitivity of the cohort models to the encoder rate.
@@ -74,6 +77,9 @@ def contrast_family(fractions=()):
         share = model.rsplit('_F', 1)[1]
         contrasts[f'FD{share}_MATCHED'] = f'gain({model},J_L_LR01)'
         contrasts[f'FD{share}'] = f'gain({model},J_L)'
+    for model in seed_twins:
+        reference, name = SEED_TWINS[model]
+        contrasts[name] = f'gain({model},{reference})'
     return contrasts
 
 
@@ -295,8 +301,9 @@ def prepare_analysis(root):
         raise ValueError('Registered analysis inventory changed')
     wanted = set(REQUIRED) | set(FRACTIONS)
     declarations = [d for source in read(plan['analyses']) for d in source['artifacts']
-                    if d['artifact']['model'] in wanted and int(d['artifact'].get('seed', 42)) == 42
-                    and d['artifact'].get('split') in SPLITS]
+                    if d['artifact'].get('split') in SPLITS and (
+                        (d['artifact']['model'] in wanted and int(d['artifact'].get('seed', 42)) == 42)
+                        or d['artifact']['model'] in SEED_TWINS)]
     artifacts, _, waiting, _ = rebound_artifacts(root, plan, declarations)
     if waiting:
         return dict(status='waiting', jobs=waiting)
@@ -305,7 +312,9 @@ def prepare_analysis(root):
         raise ValueError(f'Registered seed-42 predictions missing: {sorted(set(REQUIRED) - present)}')
     fractions = tuple(m for m in FRACTIONS
                       if {a['split'] for a in artifacts if a['model'] == m} >= {'held_out'})
-    artifacts = [a for a in artifacts if a['model'] in set(REQUIRED) | set(fractions)]
+    seed_twins = tuple(m for m in SEED_TWINS
+                       if {a['split'] for a in artifacts if a['model'] == m} >= {'held_out'})
+    artifacts = [a for a in artifacts if a['model'] in set(REQUIRED) | set(fractions) | set(seed_twins)]
     config = base_recipe(root)
     # The registered held-out recipe must bind the same forecasts as the rebound inventory.
     for model in REQUIRED:
@@ -329,7 +338,7 @@ def prepare_analysis(root):
             if not Path(declaration['path']).is_file():
                 raise FileNotFoundError(declaration['path'])
             artifacts.append(declaration)
-    contrasts = contrast_family(fractions)
+    contrasts = contrast_family(fractions, seed_twins)
     output = directory(root)/'analysis'
     output.mkdir(parents=True, exist_ok=True)
     manifest = read(config['contrast_manifest'])
@@ -345,7 +354,7 @@ def prepare_analysis(root):
         compute_inventory=None)
     immutable(output/'analysis.yaml', config)
     report = dict(status='ready', analysis=str(output/'analysis.yaml'), contrasts=contrasts,
-                  fractions_included=list(fractions),
+                  fractions_included=list(fractions), seed_twins_included=list(seed_twins),
                   base_recipe=str(root/'analyses'/BASE_RECIPE/'analysis.yaml'),
                   estimand=config.get('estimand'),
                   bootstrap_replicates=int(config.get('bootstrap_replicates', 1000)),
