@@ -191,6 +191,29 @@ def code_rows(state_dict):
     return rows.pop()
 
 
+def recorded_epochs(path, data):
+    """Completed pretraining epochs as recorded with the checkpoint, and where the number came from.
+
+    A Lightning trainer checkpoint stores ``epoch`` (zero-based). A weights-only export may not,
+    in which case the BONSAI checkpoint metadata (in the hyper-parameters or the
+    ``checkpoint_metadata.json`` sidecar next to the file) is used. ``(None, None)`` if neither
+    records it.
+    """
+    if data.get('epoch') is not None:
+        return int(data['epoch']) + 1, 'checkpoint_epoch'
+    metadata = data.get('hyper_parameters', {}).get('checkpoint_metadata') or {}
+    for source, value in (('hyper_parameters_metadata', metadata.get('completed_epochs')),
+                          ('hyper_parameters_metadata', (metadata.get('extra') or {}).get('completed_epochs'))):
+        if value is not None:
+            return int(value), source
+    sidecar = Path(path).parent / 'checkpoint_metadata.json'
+    if sidecar.is_file():
+        value = (json.loads(sidecar.read_text()).get('extra') or {}).get('completed_epochs')
+        if value is not None:
+            return int(value), 'sidecar_metadata'
+    return None, None
+
+
 def national_checkpoint_record(path, source_rope_layout=None):
     """Raw national BONSAI pretraining checkpoint: identity, epochs, architecture, vocabulary rows."""
     import torch
@@ -202,8 +225,9 @@ def national_checkpoint_record(path, source_rope_layout=None):
     if stage in {'external_encoder_export', 'domain_adaptive_pretraining'}:
         raise ValueError(f'Supply the raw national pretraining checkpoint, not a {stage} artifact')
     architecture = resolve_source_encoder_config(data['hyper_parameters'], source_rope_layout)
+    epochs, epochs_source = recorded_epochs(path, data)
     record = dict(path=str(Path(path).resolve()), sha256=sha(path),
-                  completed_epochs=int(data.get('epoch', -1)) + 1,
+                  completed_epochs=epochs, epochs_source=epochs_source,
                   global_step=None if data.get('global_step') is None else int(data['global_step']),
                   architecture={k: architecture.get(k) for k in ARCHITECTURE},
                   vocabulary_rows=int(code_rows(data['state_dict'])))
@@ -390,7 +414,7 @@ def job_entry(alias, origin, candidate, reference, epochs, dependencies=()):
 # ── Stage 1: prepare ──────────────────────────────────────────────────────
 
 def prepare(root, checkpoint, source_vocab=None, source_rope_layout=None,
-            national_root=DEFAULT_NATIONAL_ROOT, expected_epochs=EXPECTED_EPOCHS):
+            national_root=DEFAULT_NATIONAL_ROOT, expected_epochs=EXPECTED_EPOCHS, declared_epochs=None):
     from opera.run.prepare_cutoff_recovery import NATIONAL_SHA
     root = Path(root).resolve()
     if checkpoint is None:
@@ -425,6 +449,17 @@ def prepare(root, checkpoint, source_vocab=None, source_rope_layout=None,
             raise ValueError('Epoch-10 source vocabulary unavailable and the supplied one differs from its hash')
         reference_vocab = candidate_vocab
     record = national_checkpoint_record(checkpoint, source_rope_layout)
+    if record['completed_epochs'] is None:
+        # Weights-only export without trainer state or metadata: the epoch count cannot be
+        # read from the file. Accept it only when stated explicitly, and record it as declared.
+        if declared_epochs is None:
+            raise ValueError('The checkpoint records no completed epochs (no trainer state or metadata). '
+                             'Confirm the count with whoever trained it and pass --declared-epochs N; '
+                             'the receipt records it as declared, not read from the file.')
+        record.update(completed_epochs=int(declared_epochs), epochs_source='declared')
+    elif declared_epochs is not None and int(declared_epochs) != record['completed_epochs']:
+        raise ValueError(f'--declared-epochs {declared_epochs} contradicts the checkpoint '
+                         f'({record["completed_epochs"]} completed epochs, {record["epochs_source"]})')
     compatibility = check_national_compatibility(old_export, record, reference_vocab, candidate_vocab,
                                                  expected_epochs, old_raw)
     output = export_directory(root)
@@ -1080,6 +1115,11 @@ def main():
                    default=os.environ.get('OPERA_NATIONAL20_ROPE_LAYOUT') or None)
     p.add_argument('--national-root', type=Path, default=DEFAULT_NATIONAL_ROOT)
     p.add_argument('--expected-epochs', type=int, default=EXPECTED_EPOCHS)
+    p.add_argument('--declared-epochs', type=int,
+                   default=int(os.environ['OPERA_NATIONAL20_DECLARED_EPOCHS'])
+                   if os.environ.get('OPERA_NATIONAL20_DECLARED_EPOCHS') else None,
+                   help='prepare: completed epochs for a checkpoint that does not record them '
+                        '(recorded as declared in the receipt)')
     p.add_argument('--model', action='append', help='fit/fit-adapted: only this alias (repeatable)')
     p.add_argument('--full', action='store_true', help='dapt: run all planned epochs instead of stopping at epoch 10')
     p.add_argument('--scope', choices=['auto', 'core', 'with_adapted'], default='auto')
@@ -1088,7 +1128,7 @@ def main():
     root = a.root.resolve()
     if a.stage == 'prepare':
         print(json.dumps(prepare(root, a.checkpoint, a.source_vocab, a.source_rope_layout,
-                                 a.national_root, a.expected_epochs), indent=2, default=str))
+                                 a.national_root, a.expected_epochs, a.declared_epochs), indent=2, default=str))
     elif a.stage == 'status':
         print(json.dumps(status(root), indent=2, default=str))
     elif a.stage == 'fit':
