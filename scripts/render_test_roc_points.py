@@ -32,8 +32,8 @@ LEVELS = [0.75, 0.8, 0.9, 0.95]
 ABSOLUTE = [('R_EA', 'Adapted OPERA', OPERA), ('J_EA', 'Adapted joint', J_COL),
             ('XP', 'Pooled XGBoost', XP_COL), ('X', 'XGBoost per task', D_COL)]
 CONTRASTS = [('tabular', 'J_EA', 'vs adapted joint', J_COL),
-             ('encoders', 'R_E', 'vs national OPERA', NAT),
-             ('encoders', 'J_OA_OWN_L', 'vs cohort OPERA', COHORT),
+             ('encoders', 'R_E', 'vs Nationwide OPERA', NAT),
+             ('encoders', 'J_OA_OWN_L', 'vs DALY-CARE OPERA', COHORT),
              ('tabular', 'X', 'vs XGBoost per task', D_COL),
              ('tabular', 'XP', 'vs pooled XGBoost', XP_COL)]
 

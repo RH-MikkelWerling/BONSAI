@@ -80,6 +80,8 @@ BIAS_CMAP = LinearSegmentedColormap.from_list(
 SHORT_GROUP = {
     "Disease course and later malignancy": "Disease course",
     "Infection and antimicrobial use": "Infection",
+    "Erythroid": "Red cells",
+    "Myeloid/platelet": "White cells/platelets",
     "Erythroid findings and transfusion": "Red cells",
     "Neutrophil, white-cell and platelet findings": "White cells/platelets",
     "Lymphocyte and eosinophil counts": "Lymphocyte",

@@ -155,9 +155,9 @@ class Bundle:
 STEPS = [  # (model, label, colour)
     ("S_L", "Single\ntask", S_COL),
     ("D_L", "Across\ndiseases", D_COL),
-    ("J_L", "Diseases and\noutcomes", J_COL),  # the joint model (29 Nov: was mislabelled "Across outcomes")
-    ("J_E", "National\nencoder", NAT),
-    ("J_EA", "Adapted\nencoder", ADAPT),
+    ("J_L", "Joint", J_COL),  # the joint model (29 Nov: was mislabelled "Across outcomes")
+    ("J_E", "Joint", NAT),
+    ("J_EA", "Joint", ADAPT),
 ]
 STEP_GAINS = [  # (contrast, label, colour)
     ("P1", "Pool across diseases", D_COL),
@@ -169,10 +169,13 @@ STEP_GAINS = [  # (contrast, label, colour)
 ]
 
 
+OVERVIEW_ENCODERS = ("DALY-CARE", "DALY-CARE", "DALY-CARE", "Nationwide", "Adapted")
+
+
 def fig2_overview(b: Bundle, out: Path):
     means, n_cells = b.panel_means([m for m, *_ in STEPS] + ["R_EA", "XP"])
-    fig = plt.figure(figsize=(6.4, 3.4))
-    g = fig.add_gridspec(1, 2, width_ratios=[1.3, 1], wspace=0.28, left=0.085, right=0.975, top=0.9, bottom=0.17)
+    fig = plt.figure(figsize=(6.4, 3.55))
+    g = fig.add_gridspec(1, 2, width_ratios=[1.3, 1], wspace=0.28, left=0.085, right=0.975, top=0.9, bottom=0.24)
     ax = fig.add_subplot(g[0])
     for i, (m, label, col) in enumerate(STEPS):
         v, lo, hi = means[m]
@@ -180,7 +183,19 @@ def fig2_overview(b: Bundle, out: Path):
         ax.errorbar([i], [v], yerr=[[v - lo], [hi - v]], fmt="none", ecolor="#5B6676", elinewidth=1.6,
                     capsize=3.0, capthick=1.0, zorder=3)
         ax.text(i, hi + 0.006, f"{v:.3f}", ha="center", va="bottom", fontsize=8, color=INK, weight="bold")
-    ax.set_xticks(range(len(STEPS)), [lab for _, lab, _ in STEPS], fontsize=6.9)
+    ax.set_xticks([])
+    transform = ax.get_xaxis_transform()
+    for left, right, encoder in ((0, 2, "DALY-CARE"), (3, 3, "Nationwide"), (4, 4, "Adapted")):
+        ax.text((left + right) / 2, -.045, encoder, transform=transform, ha="center",
+                va="top", fontsize=6.6, fontweight="bold", color=INK)
+        ax.plot([left - .43, right + .43], [-.105, -.105], transform=transform,
+                color="#CBD2DA", lw=.45, clip_on=False)
+    for i, (_, label, _) in enumerate(STEPS):
+        ax.text(i, -.123, label, transform=transform, ha="center", va="top",
+                fontsize=6.9, color=INK2)
+    for y, row in ((-.045, "Encoder"), (-.123, "Fine-tuning")):
+        ax.text(-.025, y, row, transform=ax.transAxes, ha="right", va="top",
+                fontsize=6.6, fontweight="bold", color=INK)
     ax.set_ylim(0.5, 0.8)
     ax.yaxis.set_major_locator(MultipleLocator(0.1))
     ax.set_ylabel("Mean time-dependent AUC", fontsize=LABEL_SIZE)
@@ -206,8 +221,8 @@ def fig2_overview(b: Bundle, out: Path):
     bx.set_ylim(0.5, 0.85)
     bx.yaxis.set_major_locator(MultipleLocator(0.1))
     tidy(bx)
-    bx.legend(handles=[Line2D([], [], color=col, marker="o", markersize=4, lw=1.4, label=lab.replace("\n", " "))
-                       for _, lab, col in STEPS]
+    bx.legend(handles=[Line2D([], [], color=col, marker="o", markersize=4, lw=1.4, label=(lab.replace("\n", " ") if i < 2 else f"{encoder} joint"))
+                       for i, ((_, lab, col), encoder) in enumerate(zip(STEPS, OVERVIEW_ENCODERS))]
                       + [Line2D([], [], color=XGB_REF, marker="s", markersize=3.6, lw=1.2, ls=(0, (4, 2)),
                                 label="XGBoost per task")],
               loc="lower left", ncol=2, columnspacing=0.8, frameon=False,
@@ -315,9 +330,9 @@ def fig4_population(b: Bundle, cells_path: Path, out: Path):
     # and carries its own y-axis; the limits stay common so the slopes compare fairly (18 Nov).
     panels = [("P1", "Sequence model", "pooled vs one model per task", D_COL),
               ("T7", "XGBoost", "pooled vs one model per task", XP_COL),
-              # 29 Nov: national vs cohort encoder (E1); the adapted-vs-cohort comparison (E3) has
+              # 29 Nov: Nationwide vs DALY-CARE (E1); the adapted-vs-cohort comparison (E3) has
               # no corrected paired estimate, and the text reports the national step.
-              ("E1", "Sequence model", "national vs cohort encoder", NAT)]
+              ("E1", "Sequence model", "Nationwide vs DALY-CARE", NAT)]
     # 30 Nov: panel D, the national-encoder gain by disease (promoted from the supplement), runs
     # under A-C at full width; diseases ordered by training patients, smallest on the left.
     H = 5.6
@@ -349,7 +364,7 @@ def fig4_population(b: Bundle, cells_path: Path, out: Path):
         y = 1 - 0.28 / H
         fig.add_artist(Line2D([x0, x1], [y - 0.07 / H, y - 0.07 / H], transform=fig.transFigure, color=INK2, lw=0.7))
         fig.text((x0 + x1) / 2, y, label, ha="center", va="bottom", fontsize=9.0, color=INK, style="italic")
-    # D: national vs cohort encoder by disease (as supp_population_disease, compact).
+    # D: Nationwide vs DALY-CARE by disease (as supp_population_disease, compact).
     cells = pd.read_csv(cells_path, low_memory=False, usecols=lambda c: c in {"cohort", "outcome", "horizon_days",
                         "contrast", "n_events_train", "n_patients_train", "split", "metric", "gain"})
     size = pf._support_totals(cells, "cohort", pf.ALL_HORIZONS).sort_values()
@@ -375,8 +390,8 @@ def fig4_population(b: Bundle, cells_path: Path, out: Path):
     dx.yaxis.set_major_formatter(FuncFormatter(lambda v, _: "0" if abs(v) < 1e-12 else minus(f"{v:+.1f}")))
     tidy(dx)
     dx.set_ylabel("Δ AUC (95% CI)", fontsize=LABEL_SIZE)
-    title(dx, "D", "Sequence model, by disease", "national vs cohort encoder; fewest training patients on the left;"
-          " open where the interval includes zero", keep_sub=True)
+    title(dx, "D", "Sequence model, by disease", "Nationwide vs DALY-CARE. Left to right by increasing training patient count. "
+          "Open markers indicate intervals that include zero.", keep_sub=True)
     _save(fig, out / "fig4_population")
 
 
@@ -415,7 +430,7 @@ def supp_population_disease(b: Bundle, cells_path: Path, out: Path):
     ax.set_xlabel("Δ time-dependent AUC (95% CI)", fontsize=LABEL_SIZE)
     tidy(ax, grid="x")
     ax.spines["left"].set_visible(False)
-    ax.set_title("National vs cohort encoder, by disease", loc="left", fontsize=9.4, fontweight="bold",
+    ax.set_title("Nationwide vs DALY-CARE, by disease", loc="left", fontsize=9.4, fontweight="bold",
                  pad=17, x=-0.6)
     ax.annotate("Joint models; training patients in brackets", xy=(-0.6, 1), xycoords="axes fraction",
                 xytext=(0, 4), textcoords="offset points", fontsize=7.6, color=MUTED, style="italic", va="bottom")
@@ -446,7 +461,7 @@ def fig5_specialise(b: Bundle, out: Path):
                 ax.text(xi, 0.12, "pending", transform=ax.get_xaxis_transform(), ha="center", va="center",
                         fontsize=7, color=MUTED, style="italic")
         ax.axhline(0, color=ZERO, lw=0.8, zorder=1)
-        ax.set_xticks(x, ["Cohort", "National", "Adapted"])
+        ax.set_xticks(x, ["DALY-CARE", "Nationwide", "Adapted"])
         ax.set_xlim(-0.35, 2.6)
         ax.set_xlabel("Encoder", fontsize=LABEL_SIZE)
         ax.yaxis.set_major_locator(MultipleLocator(step))
@@ -477,13 +492,19 @@ def fig5_specialise(b: Bundle, out: Path):
 
 
 # -- Figure 6: against the clinical indices ------------------------------------------------
+# DLBCL-specific comparisons first, recorded indices alphabetically, then cross-disease IPI.
 CLINICAL_ROWS = [
-    ("ipsswm_all_subtypes_native", "IPSS-WM", "OS"), ("malt_ipi_all_subtypes_native", "MALT-IPI", "OS"),
-    ("cll_ipi_all_subtypes_native", "CLL-IPI", "OS"), ("mipi_all_subtypes_native", "MIPI", "OS"),
-    ("r_ipi_all_subtypes_native", "R-IPI", "OS"), ("r_iss_all_subtypes_native", "R-ISS", "OS"),
-    ("ips_all_subtypes_native", "IPS", "TF"), ("ipi_computed_native", "IPI", "OS"),
-    ("nccn_ipi_native", "NCCN-IPI", "OS"), ("nccn_ipi_treatment_failure_2y_native", "NCCN-IPI", "TF, 2 y"),
-    ("flipi2_all_subtypes_native", "FLIPI2", "OS"),  # moved to overall survival (17 Nov)
+    ("nccn_ipi_native", "NCCN-IPI", "OS"),
+    ("nccn_ipi_treatment_failure_2y_native", "NCCN-IPI", "TF, 2 y"),
+    ("cll_ipi_all_subtypes_native", "CLL-IPI", "OS"),
+    ("flipi2_all_subtypes_native", "FLIPI2", "OS"),
+    ("ips_all_subtypes_native", "IPS", "TF"),
+    ("ipsswm_all_subtypes_native", "IPSS-WM", "OS"),
+    ("malt_ipi_all_subtypes_native", "MALT-IPI", "OS"),
+    ("mipi_all_subtypes_native", "MIPI", "OS"),
+    ("r_ipi_all_subtypes_native", "R-IPI", "OS"),
+    ("r_iss_all_subtypes_native", "R-ISS", "OS"),
+    ("ipi_computed_native", "IPI", "OS"),
 ]
 
 
@@ -511,16 +532,18 @@ def degenerate(r, side, population):
 
 
 def fig6_clinical(clinical: Path, out: Path, variant="dots",
-                  figures: Path = Path("scratch/R_EA_clinical_figures_20261117")):
+                  figures: Path = Path("scratch/R_EA_clinical_figures_20261117"), *, sort_by_index_auc=False):
     m = pd.read_csv(clinical / "matched_risk_and_auc.csv").set_index("score_id")
+    rows = (sorted(CLINICAL_ROWS, key=lambda row: m.loc[row[0], "index_auc"])
+            if sort_by_index_auc else CLINICAL_ROWS)
     population = _population_survival(figures)
     fig = plt.figure(figsize=(6.4, 6.1))
     g = fig.add_gridspec(2, 3, width_ratios=[1.45, 0.62, 0.62], height_ratios=[1, 0.3], wspace=0.12, hspace=0.36,
                          left=0.27, right=0.975, top=0.9, bottom=0.08)
     ax = fig.add_subplot(g[0, 0])
-    n = len(CLINICAL_ROWS)
+    n = len(rows)
     labels = []
-    for i, (sid, name, end) in enumerate(CLINICAL_ROWS):
+    for i, (sid, name, end) in enumerate(rows):
         r = m.loc[sid]
         ax.plot([r.index_auc, r.model_auc], [i, i], color=lighten(OPERA, 0.3), lw=2.2, zorder=1, solid_capstyle="round")
         ax.scatter([r.index_auc], [i], marker="D", s=28, color=SIENNA, edgecolor="white", linewidth=1, zorder=3)
@@ -531,7 +554,7 @@ def fig6_clinical(clinical: Path, out: Path, variant="dots",
         ax.annotate(minus(f"({r.lower:.2f} to {r.upper:.2f})"), (max(r.index_auc, r.model_auc), i),
                     xytext=(7, -5.2), textcoords="offset points", va="center", fontsize=5.6, color=MUTED)
         labels.append(f"{name}, {endpoint_label(r)} (n={int(r.n_patients):,})")
-    top = m.loc[CLINICAL_ROWS[0][0]]
+    top = m.loc[rows[0][0]]
     ax.annotate("index", (top.index_auc, 0), xytext=(0, 7), textcoords="offset points", ha="center", va="bottom",
                 fontsize=7, color=SIENNA, style="italic")
     ax.annotate("OPERA", (top.model_auc, 0), xytext=(0, 7), textcoords="offset points", ha="center", va="bottom",
@@ -551,12 +574,12 @@ def fig6_clinical(clinical: Path, out: Path, variant="dots",
                                                        ("high", SIENNA, "C", "High risk", "as risky as the index"))):
         bx = fig.add_subplot(g[0, 1 + k], sharey=ax)
         if variant == "bars":
-            _matched_bars(bx, m, side, letter, name, sub, first=k == 0)
+            _matched_bars(bx, m, rows, side, letter, name, sub, first=k == 0)
             continue
         if variant == "dots":
-            _matched_counts(bx, m, side, letter, name, sub, first=k == 0, population=population)
+            _matched_counts(bx, m, rows, side, letter, name, sub, first=k == 0, population=population)
             continue
-        for i, (sid, *_r) in enumerate(CLINICAL_ROWS):
+        for i, (sid, *_r) in enumerate(rows):
             r = m.loc[sid]
             if r[f"{side}_status"] != "estimable":
                 bx.text(45, i, "n.e.", ha="center", va="center", fontsize=6.6, color=MUTED, style="italic")
@@ -605,11 +628,11 @@ def fig6_clinical(clinical: Path, out: Path, variant="dots",
 XLIM_RATIO = (0.42, 12)
 
 
-def _matched_counts(bx, m, side, letter, name, sub, first, population):
+def _matched_counts(bx, m, rows, side, letter, name, sub, first, population):
     """How many times as many patients OPERA places at the index's observed risk (log scale), with
     its 95% interval; the counts (index -> OPERA) are written beside each point."""
     col = OPERA
-    for i, (sid, *_r) in enumerate(CLINICAL_ROWS):
+    for i, (sid, *_r) in enumerate(rows):
         r = m.loc[sid]
         if r[f"{side}_status"] != "estimable":
             bx.text(0.47, i, "n.e.", ha="left", va="center", fontsize=6.6, color=MUTED, style="italic", zorder=4,
@@ -651,11 +674,11 @@ def _matched_counts(bx, m, side, letter, name, sub, first, population):
                       fontsize=LABEL_SIZE, x=1.1, ha="center")
 
 
-def _matched_bars(bx, m, side, letter, name, sub, first):
+def _matched_bars(bx, m, rows, side, letter, name, sub, first):
     """Panel D's presentation for every index: the index's extreme category and the largest
     OPERA group at the same observed risk, as shares of the patients with the index."""
     h = 0.34
-    for i, (sid, *_r) in enumerate(CLINICAL_ROWS):
+    for i, (sid, *_r) in enumerate(rows):
         r = m.loc[sid]
         if r[f"{side}_status"] != "estimable" or (sid.startswith("flipi2") and side == "high"):
             text = "n.e." if r[f"{side}_status"] != "estimable" else "all patients"
@@ -1103,7 +1126,7 @@ def supp_label_efficiency(fractions: Path, out: Path):
     fig.legend(handles=[Line2D([], [], color=ADAPT, marker="o", markersize=4, lw=1.4,
                                label="Adapted encoder, joint model (95% CI)"),
                         Line2D([], [], color=MUTED, ls=(0, (3, 2)), lw=1.0,
-                               label="Cohort encoder, all training patients (95% CI)")],
+                               label="DALY-CARE, all training patients (95% CI)")],
                loc="upper center", ncol=2, frameon=False, fontsize=7.2, bbox_to_anchor=(0.54, 0.985))
     _save(fig, out / "supp_label_efficiency")
 
@@ -1174,8 +1197,8 @@ def main():
     b = Bundle(a.bundle)
     jobs = {"fig2": lambda: fig2_overview(b, a.out), "fig3": lambda: fig3_pooling(b, a.cells, a.out),
             "fig4": lambda: fig4_population(b, a.cells, a.out), "fig5": lambda: fig5_specialise(b, a.out),
-            "fig6": lambda: fig6_clinical(a.clinical, a.out),
-            "fig6_bars": lambda: fig6_clinical(a.clinical, a.out, variant="bars"),
+            "fig6": lambda: fig6_clinical(a.clinical, a.out, sort_by_index_auc=True),
+            "fig6_bars": lambda: fig6_clinical(a.clinical, a.out, variant="bars", sort_by_index_auc=True),
             "supp_tabular": lambda: supp_tabular(b, a.out), "supp_calibration": lambda: supp_calibration(b, a.out),
             "supp_atlas_matrix": lambda: supp_atlas_matrix(b, a.out),
             "supp_clinical_groups": lambda: supp_clinical_groups(Path("scratch/R_EA_clinical_figures_20261117"), a.clinical, a.out),

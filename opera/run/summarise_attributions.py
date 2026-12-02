@@ -91,7 +91,7 @@ def _concat(frames, columns):
 
 
 def run(input_dir: Path, config: dict, output_dir: Path, *, horizon_days=None,
-        completeness_policy: str = "exclude"):
+        completeness_policy: str = "exclude", skip_top_concepts=False):
     """``completeness_policy``: ``exclude`` (prespecified) drops patient-outcome pairs that
     fail the completeness check; ``include`` keeps every pair with a finite gap, so the
     unattributed part appears as the numerical residual (sensitivity analysis)."""
@@ -246,7 +246,9 @@ def run(input_dir: Path, config: dict, output_dir: Path, *, horizon_days=None,
     from opera.interpretability.attribution_patterns import concept_label
 
     rows = []
-    for column in atlas_columns:
+    # The top-code table is a review aid (not used by figures) and the slowest step; it does
+    # not depend on the finding definitions, so derivative runs can skip it.
+    for column in ([] if skip_top_concepts else atlas_columns):
         top = top_concepts(long(column), counts, n=int(settings.get("top_n", 10)),
                            draws=draws, seed=seed, min_count=min_count)
         if len(top):
@@ -255,8 +257,9 @@ def run(input_dir: Path, config: dict, output_dir: Path, *, horizon_days=None,
                 label=top.concept.map(lambda c: concept_label(c, labels)),
                 group=top.concept.map(labels.group),
                 chapter=top.concept.map(labels.chapter)).pipe(on_scale, column))
-    _concat(rows, ["concept", "label", "group", "chapter", "outcome", "mean_pp"]).to_csv(
-        output_dir / "attribution_top_concepts.csv", index=False)
+    if not skip_top_concepts:
+        _concat(rows, ["concept", "label", "group", "chapter", "outcome", "mean_pp"]).to_csv(
+            output_dir / "attribution_top_concepts.csv", index=False)
 
     # Checks.
     faith = pd.read_parquet(input_dir / "faithfulness_INTERNAL.parquet")
@@ -327,6 +330,8 @@ def main():
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--allow-provisional-concepts", action="store_true",
                         help="Auditable proposed mappings for tuning only; never permits held-out summaries")
+    parser.add_argument("--skip-top-concepts", action="store_true",
+                        help="Skip the top-code review table (slow; independent of the findings)")
     parser.add_argument("--completeness-policy", choices=("exclude", "include"),
                         default="exclude",
                         help="exclude (prespecified) or include pairs failing completeness")
@@ -336,7 +341,8 @@ def main():
         config["allow_provisional_concepts"] = True
     print(json.dumps(run(args.input_dir, config, args.output_dir,
                          horizon_days=args.horizon_days,
-                         completeness_policy=args.completeness_policy), indent=2))
+                         completeness_policy=args.completeness_policy,
+                         skip_top_concepts=args.skip_top_concepts), indent=2))
 
 
 if __name__ == "__main__":

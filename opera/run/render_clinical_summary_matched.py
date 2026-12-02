@@ -32,19 +32,13 @@ from opera.visualization.style import LABEL_SIZE, PALETTE, TICK_SIZE, setup_styl
 INDIGO, SIENNA = "#2D3A8C", "#B5451B"
 MUTED, GRID, ZERO = "#657180", "#E8ECF1", "#737D8C"
 
-# Display order (disease-specific first, pooled populations last) and row labels.
+from opera.run.paper_story_figures import CLINICAL_ROWS
+
 ROWS = [
-    ("nccn_ipi_native", "NCCN-IPI", "DLBCL", "OS, 1 y"),
-    ("nccn_ipi_treatment_failure_2y_native", "NCCN-IPI", "DLBCL", "TF, 2 y"),
-    ("cll_ipi_all_subtypes_native", "CLL-IPI", "recorded", "OS, 1 y"),
-    ("r_iss_all_subtypes_native", "R-ISS", "recorded", "OS, 1 y"),
-    ("mipi_all_subtypes_native", "MIPI", "recorded", "OS, 1 y"),
-    ("ipsswm_all_subtypes_native", "IPSS-WM", "recorded", "OS, 1 y"),
-    ("ips_all_subtypes_native", "IPS", "recorded", "TF, 1 y"),
-    ("r_ipi_all_subtypes_native", "R-IPI", "recorded", "OS, 1 y"),
-    ("flipi2_all_subtypes_native", "FLIPI2", "recorded", "TF, 1 y"),
-    ("malt_ipi_all_subtypes_native", "MALT-IPI", "recorded", "OS, 1 y"),
-    ("ipi_computed_native", "IPI", "all", "OS, 1 y"),
+    (score, name, population, endpoint)
+    for (score, name, endpoint), population in zip(
+        CLINICAL_ROWS, ["DLBCL"] * 2 + ["recorded"] * 8 + ["all"], strict=True
+    )
 ]
 PANELS = [
     ("A", "Lowest group", "OPERA − index\n(percentage points)", "Equal group sizes"),

@@ -83,7 +83,8 @@ def main():
                         text.set_text(replace(text.get_text()))
             save(fig, stem)
         with patch.object(paper, '_save', labelled_save), patch.object(splits, '_save', labelled_save):
-            paper.fig6_clinical(a.review / 'ready_inputs' / f'clinical_{model}', out, figures=source)
+            paper.fig6_clinical(a.review / 'ready_inputs' / f'clinical_{model}', out, figures=source,
+                                sort_by_index_auc=model == 'R_EA')
             paper.supp_clinical_groups(source, a.review / 'ready_inputs' / f'clinical_{model}', out)
             summary = pd.read_csv(source / 'km_split_summary.csv')
             curves = pd.read_csv(source / 'km_split_curves.csv')

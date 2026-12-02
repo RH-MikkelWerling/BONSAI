@@ -2,7 +2,7 @@
 
 The corrected results are split over two analyses of download_cutoff_recovery.zip:
 `paper_registered_00` (cohort-encoder models, the pooling ladder, specialisation
-and comparators) and `core_damage` (national and adapted encoders, named
+and comparators) and `core_damage` (national and Adapted encoders, named
 CORRECTED_*/ADAPTATION_*/ARCHITECTURE_*), plus `paper_registered_01` (extended
 comparison: adapted corrections-only and routing fits). Each Table 2 row is bound here to its
 corrected comparison; where only the reverse comparison exists, its sign and
@@ -33,41 +33,41 @@ ADD = "paper_addons_20261129"  # server add-on package (scratch/download_paper_a
 
 # (scope, contrast, flip): flip=True means the stored contrast is reference − tested.
 ROWS = [
-    (None, "A. Sharing supervision (cohort encoder)", "", None),
+    (None, "A. Sharing supervision (DALY-CARE encoder)", "", None),
     ((REG, "P1", False), "Diseases pooled", "Specialists", None),
     ((REG, "P2", False), "Outcomes pooled", "Specialists", None),
     ((REG, "P5", False), "Joint model", "Specialists", None),
     ((REG, "P3", False), "Joint model", "Outcomes pooled", None),
     ((REG, "P4", False), "Joint model", "Diseases pooled", None),
-    (None, "B. Task-specific components (cohort encoder)", "", None),
+    (None, "B. Task-specific components (DALY-CARE encoder)", "", None),
     ((REG, "OFF_J", False), "Corrections only", "Joint model", None),
     ((REG, "OAOWN_OFF", False), "OPERA", "Corrections only", None),
     ((REG, "OAOWN_J", False), "OPERA", "Joint model", None),
-    (None, "C. Task-specific components (adapted encoder)", "", None),
+    (None, "C. Task-specific components (Adapted encoder)", "", None),
     ((EXT, "OFF_J_EA", False), "Corrections only", "Joint model", None),
     ((EXT, "OAOWN_OFF_EA", False), "OPERA", "Corrections only", None),
     ((CORE, "ARCHITECTURE_ADAPTED", False), "OPERA", "Joint model", None),
     (None, "D. National pretraining and adaptation", "", None),
-    ((CORE, "CORRECTED_J_L_VS_J_E", True), "Joint (national)", "Joint (cohort)", None),
-    ((CORE, "ADAPTATION_J", False), "Joint (adapted)", "Joint (national)", None),
-    ((CORE, "CORRECTED_J_OA_OWN_L_VS_R_E", True), "OPERA (national)", "OPERA (cohort)", None),
-    ((CORE, "ADAPTATION_OPERA", False), "OPERA (adapted)", "OPERA (national)", None),
+    ((CORE, "CORRECTED_J_L_VS_J_E", True), "Joint (Nationwide)", "Joint (DALY-CARE)", None),
+    ((CORE, "ADAPTATION_J", False), "Joint (Adapted)", "Joint (Nationwide)", None),
+    ((CORE, "CORRECTED_J_OA_OWN_L_VS_R_E", True), "OPERA (Nationwide)", "OPERA (DALY-CARE)", None),
+    ((CORE, "ADAPTATION_OPERA", False), "OPERA (Adapted)", "OPERA (Nationwide)", None),
     (None, "E. Comparison with specialist, pooled and tabular models", "", None),
     ((REG, "T3", False), "Neural specialists", "XGBoost specialists", None),
-    ((ADD, "CORRECTED_R_EA_VS_S_L", False), "OPERA (adapted)", "Neural specialists", None),
+    ((ADD, "CORRECTED_R_EA_VS_S_L", False), "OPERA (Adapted)", "Neural specialists", None),
     ("carried:T7", "Pooled XGBoost", "XGBoost specialists", None),
-    ((REG, "O1", False), "OPERA (cohort)", "XGBoost specialists", None),
-    ((CORE, "CORRECTED_R_EA_VS_X", False), "OPERA (adapted)", "XGBoost specialists", None),
-    ((CORE, "CORRECTED_J_EA_VS_X", False), "Joint (adapted)", "XGBoost specialists", None),
-    ((CORE, "CORRECTED_J_EA_VS_XP", False), "Joint (adapted)", "Pooled XGBoost", None),
-    ((CORE, "CORRECTED_R_EA_VS_XP", False), "OPERA (adapted)", "Pooled XGBoost", None),
-    ((REG, "T9", False), "Joint (cohort)", "XGBoost + registry", None),
+    ((REG, "O1", False), "OPERA (DALY-CARE)", "XGBoost specialists", None),
+    ((CORE, "CORRECTED_R_EA_VS_X", False), "OPERA (Adapted)", "XGBoost specialists", None),
+    ((CORE, "CORRECTED_J_EA_VS_X", False), "Joint (Adapted)", "XGBoost specialists", None),
+    ((CORE, "CORRECTED_J_EA_VS_XP", False), "Joint (Adapted)", "Pooled XGBoost", None),
+    ((CORE, "CORRECTED_R_EA_VS_XP", False), "OPERA (Adapted)", "Pooled XGBoost", None),
+    ((REG, "T9", False), "Joint (DALY-CARE)", "XGBoost + registry", None),
     ("carried:T4", "XGBoost specialists", "Logistic regression", None),
-    ((REG, "O7", False), "OPERA (cohort)", "Logistic regression", None),
-    ((ADD, "CORRECTED_R_EA_VS_LR", False), "OPERA (adapted)", "Logistic regression", None),
+    ((REG, "O7", False), "OPERA (DALY-CARE)", "Logistic regression", None),
+    ((ADD, "CORRECTED_R_EA_VS_LR", False), "OPERA (Adapted)", "Logistic regression", None),
 ]
 ROUTING_ROWS = [
-    (None, "Learned routing, adapted national encoder.", "", None),
+    (None, "Learned routing, Adapted encoder.", "", None),
     ((EXT, "AB_OFF_EA", False), "Learned routing", "Corrections only", None),
     ((EXT, "OAOWN_AB_EA", False), "OPERA", "Learned routing", None),
     ((EXT, "EXT_R_AB_EA_VS_XP", False), "Learned routing", "Pooled XGBoost", None),

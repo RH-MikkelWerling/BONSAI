@@ -58,7 +58,8 @@ for family, stem in [("joint", "fig_encoder_maps"), ("opera", "supp_embedding_op
         print(family, "risk smoothing factors", {m: round(f, 2) for m, f in factors.items()})
     cells, meta = shared_crop(cells, meta)
     print(family, "crop side", int(meta.grid.iloc[0]))
-    labels = {m: m.split()[0].replace("Local", "Cohort") + " encoder" for m in meta.model}
+    names = {"Local": "DALY-CARE", "National": "Nationwide", "Adapted": "Adapted"}
+    labels = {m: names[m.split()[0]] + " encoder" for m in meta.model}
     support = "--support" in sys.argv[3:]
     rows = ("disease", "ipi", "predicted", "mortality", "support_band") if support else ("disease", "ipi", "predicted", "mortality")
     if support and not cells.layer.eq("support_band").any():

@@ -120,7 +120,10 @@ def main():
                 x_left = start * (pair + gap) / width
                 x_right = (end * (pair + gap) + pair) / width
                 y = 1 - (top_row + 0.20) / height
-                name = members[start].domain if end > start else od._short_domain(members[start].domain)
+                domain = members[start].domain
+                name = (domain if end > start and domain not in {
+                    "Erythroid findings and transfusion", "Neutrophil, white-cell and platelet findings",
+                } else od._short_domain(domain))
                 fig.text(x_left, y + 0.03 / height, name, fontsize=8.2, fontweight="bold",
                          color=INK, ha="left", va="bottom")
                 fig.add_artist(plt.Line2D([x_left, x_right], [y, y], transform=fig.transFigure,

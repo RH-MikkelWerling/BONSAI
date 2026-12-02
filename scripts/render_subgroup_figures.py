@@ -32,7 +32,7 @@ from opera.run.paper_story_figures import thesis_style, S_COL, XP_COL, ADAPT, OP
 CONTRASTS = {
     "FINAL_R_EA_VS_S_L": (S_COL, "Adapted OPERA vs specialists"),
     "FINAL_R_EA_VS_XP": (XP_COL, "Adapted OPERA vs pooled XGBoost"),
-    "E3": (ADAPT, "Adapted vs cohort encoder"),
+    "E3": (ADAPT, "Adapted vs DALY-CARE"),
 }
 MODELS = {"R_EA": (OPERA, "Adapted OPERA"), "XP": (XP_COL, "Pooled XGBoost"),
           "X": (XGB_REF, "XGBoost per task")}

@@ -22,15 +22,15 @@ ROWS = [  # (contrast, tested, reference)
     ("P2", "Outcomes pooled", "Specialists"),
     ("P5", "Joint model", "Specialists"),
     ("P4", "Joint model", "Diseases pooled"),
-    ("E1", "Joint (national)", "Joint (cohort)"),
-    ("A1", "Joint (adapted)", "Joint (national)"),
-    ("EXT_ARCH_L", "OPERA (cohort)", "Joint (cohort)"),
-    ("EXT_ARCH_EA", "OPERA (adapted)", "Joint (adapted)"),
-    ("T2", "Joint (cohort)", "XGBoost specialists"),
+    ("E1", "Joint (Nationwide)", "Joint (DALY-CARE)"),
+    ("A1", "Joint (Adapted)", "Joint (Nationwide)"),
+    ("EXT_ARCH_L", "OPERA (DALY-CARE)", "Joint (DALY-CARE)"),
+    ("EXT_ARCH_EA", "OPERA (Adapted)", "Joint (Adapted)"),
+    ("T2", "Joint (DALY-CARE)", "XGBoost specialists"),
     ("T7", "Pooled XGBoost", "XGBoost specialists"),
-    ("EXT_R_EA_VS_X", "OPERA (adapted)", "XGBoost specialists"),
-    ("EXT_R_EA_VS_XP", "OPERA (adapted)", "Pooled XGBoost"),
-    ("EXT_R_EA_VS_J_L", "OPERA (adapted)", "Joint (cohort)"),
+    ("EXT_R_EA_VS_X", "OPERA (Adapted)", "XGBoost specialists"),
+    ("EXT_R_EA_VS_XP", "OPERA (Adapted)", "Pooled XGBoost"),
+    ("EXT_R_EA_VS_J_L", "OPERA (Adapted)", "Joint (DALY-CARE)"),
 ]
 
 
