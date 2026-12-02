@@ -194,7 +194,7 @@ def fig2_overview(b: Bundle, out: Path):
         ax.text(i, -.123, label, transform=transform, ha="center", va="top",
                 fontsize=6.9, color=INK2)
     for y, row in ((-.045, "Encoder"), (-.123, "Fine-tuning")):
-        ax.text(-.025, y, row, transform=ax.transAxes, ha="right", va="top",
+        ax.text(.003, y, row, transform=ax.transAxes, ha="right", va="top",
                 fontsize=6.6, fontweight="bold", color=INK)
     ax.set_ylim(0.5, 0.8)
     ax.yaxis.set_major_locator(MultipleLocator(0.1))
