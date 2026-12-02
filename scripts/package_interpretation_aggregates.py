@@ -25,7 +25,7 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def package(root, summary_dir=None):
+def package(root, summary_dir=None, zip_name='download_interpretation_aggregates.zip'):
     workspace = root / 'final_interpretation'
     manifest = json.loads((workspace / 'interpretation_manifest.json').read_text())
     for step in ('ig', 'summary', 'restrictions'):
@@ -66,8 +66,8 @@ def package(root, summary_dir=None):
                                 '${OPERA_SYNTHETIC_ILLUSTRATIONS}/' + basename)
     destination = root / 'exports/interpretation_aggregates'
     destination.mkdir(parents=True, exist_ok=True)
-    target = destination / 'download_interpretation_aggregates.zip'
-    temporary = destination / 'download_interpretation_aggregates.writing.zip'
+    target = destination / zip_name
+    temporary = destination / zip_name.replace('.zip', '.writing.zip')
     provenance = {
         'status': 'aggregates_complete_render_pending',
         'model': manifest['fit']['model'],
@@ -100,5 +100,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path('data/cutoff_recovery_20261121'))
     parser.add_argument('--summary-dir', type=Path, help='Completed derivative summary; original IG stays unchanged')
+    parser.add_argument('--zip-name', default='download_interpretation_aggregates.zip',
+                        help='Archive name (a derivative summary should not overwrite the main download)')
     args = parser.parse_args()
-    package(args.root, args.summary_dir)
+    package(args.root, args.summary_dir, args.zip_name)

@@ -1,0 +1,438 @@
+# 2 Dec 2026: reviewed 28 Nov concepts with complete same-quantity NPU code sets (sensitivity).
+concept_mapping_reviewed: true
+allow_provisional_concepts: false
+code_tables: []
+run:
+  split: held_out
+  outcomes: all
+  horizons:
+  - 365
+  borrowed_outcomes: ''
+  check_outcomes:
+  - overall_survival
+  - infection_diagnosis_or_antimicrobial_use_composite
+  - serious_infection_composite
+  - neutropenia_g3plus
+  max_patients: all
+  per_subtype: 40
+  steps: 8
+  precision: fp32
+  tolerance: 0.05
+  baseline: mean
+  alternative_baseline: source_mean
+  k:
+  - 1
+  - 5
+  - 10
+  random_repeats: 5
+  faithfulness_patients: 200
+  sanity_patients: 100
+restrictions:
+- id: timeline
+  label: Only the timing of care
+  content_reference: true
+- id: no_labs
+  label: Without laboratory results
+  hide_prefixes:
+  - LABTEST
+- id: no_medication
+  label: Without medication
+  hide_prefixes:
+  - MEDICATION
+- id: no_diagnoses
+  label: Without diagnoses
+  hide_prefixes:
+  - DIAGNOSIS
+- id: no_region_specialty
+  label: Without region and specialty
+  hide_prefixes:
+  - REGION
+  - CONTACT_SPECIALTY
+  - RC_REG
+  - RC_SPEC
+- id: last_year
+  label: Only the last year
+  keep_last_days: 365
+- id: gap_7d
+  label: Last 7 days hidden
+  drop_last_days: 7
+- id: gap_14d
+  label: Last 14 days hidden
+  drop_last_days: 14
+- id: gap_21d
+  label: Last 21 days hidden
+  drop_last_days: 21
+- id: gap_28d
+  label: Last 28 days hidden
+  drop_last_days: 28
+lab_tests:
+- npu: NPU19658
+  label: LDH
+  outcome: overall_survival
+- npu: NPU19673
+  label: Albumin
+  outcome: overall_survival
+- npu: NPU02902
+  label: Neutrophils
+  outcome: neutropenia_g3plus
+- npu: NPU19748
+  label: CRP
+  outcome: serious_infection_composite
+concepts:
+- name: ldh_high
+  label: Upper LDH bins
+  group: Laboratory
+  codes:
+  - LABTEST//NPU19658//BIN_
+  bin_position:
+  - 0.67
+  - 1.0
+  latest_only: true
+  within_days: 90
+  expected:
+    overall_survival: +
+    treatment_failure: +
+- name: albumin_low
+  label: Lower albumin bins
+  group: Laboratory
+  codes:
+  - LABTEST//NPU19673//BIN_
+  - LABTEST//NPU01132//BIN_
+  bin_position:
+  - 0.0
+  - 0.33
+  latest_only: true
+  within_days: 90
+  expected:
+    overall_survival: +
+    serious_infection_composite: +
+- name: haemoglobin_low
+  label: Lower haemoglobin bins
+  group: Laboratory
+  codes:
+  - LABTEST//NPU02319//BIN_
+  bin_position:
+  - 0.0
+  - 0.33
+  latest_only: true
+  within_days: 90
+  expected:
+    any_transfusion: +
+    overall_survival: +
+- name: neutrophils_low
+  label: Lower neutrophil bins
+  group: Laboratory
+  codes:
+  - LABTEST//NPU02902//BIN_
+  - LABTEST//NPU28172//BIN_
+  - LABTEST//NPU03982//BIN_
+  bin_position:
+  - 0.0
+  - 0.33
+  latest_only: true
+  within_days: 90
+  expected:
+    neutropenia_g3plus: +
+    serious_infection_composite: +
+- name: platelets_low
+  label: Lower platelet bins
+  group: Laboratory
+  codes:
+  - LABTEST//NPU03568//BIN_
+  bin_position:
+  - 0.0
+  - 0.33
+  latest_only: true
+  within_days: 90
+  expected:
+    any_transfusion: +
+    neutropenia_g3plus: +
+- name: creatinine_high
+  label: Upper creatinine bins
+  group: Laboratory
+  codes:
+  - LABTEST//NPU18016//BIN_
+  - LABTEST//NPU04998//BIN_
+  bin_position:
+  - 0.67
+  - 1.0
+  latest_only: true
+  within_days: 90
+  expected:
+    aki_first_documented: +
+    overall_survival: +
+- name: crp_high
+  label: Upper CRP bins
+  group: Laboratory
+  codes:
+  - LABTEST//NPU19748//BIN_
+  - LABTEST//NPU01423//BIN_
+  bin_position:
+  - 0.67
+  - 1.0
+  latest_only: true
+  within_days: 90
+  expected:
+    serious_infection_composite: +
+- name: tp53_aberration
+  label: TP53 mutation/deletion recorded
+  group: Pathology
+  codes:
+  - PATHOLOGY//FE16E3
+  - PATHOLOGY//FE16E4
+  - PATHOLOGY//FK17D0
+  - PATHOLOGY//M632C0
+  exact_codes: true
+  expected:
+    treatment_failure: +
+    overall_survival: +
+- name: myc_rearrangement
+  label: MYC translocation recorded
+  group: Pathology
+  codes:
+  - PATHOLOGY//FE18UA
+  - PATHOLOGY//M636D0
+  - PATHOLOGY//J3N8U1
+  - PATHOLOGY//J3N8U3
+  - PATHOLOGY//JFR8U1
+  exact_codes: true
+  expected:
+    treatment_failure: +
+    overall_survival: +
+- name: ighv_unmutated
+  label: Unmutated IGHV recorded
+  group: Pathology
+  codes:
+  - PATHOLOGY//FE13N8
+  exact_codes: true
+  expected:
+    treatment_failure: +
+- name: heart_failure
+  label: Heart failure
+  group: Diagnoses
+  codes:
+  - DIAGNOSIS//DI50
+  expected:
+    heart_failure: +
+    overall_survival: +
+- name: kidney_disease
+  label: Chronic kidney disease
+  group: Diagnoses
+  codes:
+  - DIAGNOSIS//DN18
+  expected:
+    aki_first_documented: +
+- name: pneumonia
+  label: Pneumonia
+  group: Diagnoses
+  codes:
+  - DIAGNOSIS//DJ12
+  - DIAGNOSIS//DJ13
+  - DIAGNOSIS//DJ14
+  - DIAGNOSIS//DJ15
+  - DIAGNOSIS//DJ16
+  - DIAGNOSIS//DJ17
+  - DIAGNOSIS//DJ18
+  expected:
+    serious_infection_composite: +
+- name: antibacterials
+  label: Systemic antibacterials, last year
+  group: Medication
+  codes:
+  - MEDICATION//J01
+  within_days: 365
+  expected:
+    serious_infection_composite: +
+- name: corticosteroids
+  label: Systemic glucocorticoids, last 90 days
+  group: Medication
+  codes:
+  - MEDICATION//H02AB
+  within_days: 90
+  expected:
+    serious_infection_composite: +
+- name: antineoplastics
+  label: Antineoplastics, last year
+  group: Medication
+  codes:
+  - MEDICATION//L01
+  within_days: 365
+  expected:
+    neutropenia_g3plus: +
+    any_transfusion: +
+- name: alt_high
+  label: Upper ALT bins
+  group: Laboratory
+  codes:
+  - LABTEST//NPU19651//BIN_
+  bin_position:
+  - 0.67
+  - 1
+  latest_only: true
+  within_days: 90
+  expected: {}
+- name: alp_high
+  label: Upper ALP bins
+  group: Laboratory
+  codes:
+  - LABTEST//NPU27783//BIN_
+  - LABTEST//NPU53077//BIN_
+  bin_position:
+  - 0.67
+  - 1
+  latest_only: true
+  within_days: 90
+  expected: {}
+- name: bilirubin_high
+  label: Upper bilirubin bins
+  group: Laboratory
+  codes:
+  - LABTEST//NPU01370//BIN_
+  bin_position:
+  - 0.67
+  - 1
+  latest_only: true
+  within_days: 90
+  expected: {}
+- name: ferritin_high
+  label: Upper ferritin bins
+  group: Laboratory
+  codes:
+  - LABTEST//NPU19763//BIN_
+  bin_position:
+  - 0.67
+  - 1
+  latest_only: true
+  within_days: 90
+  expected: {}
+- name: lymphocytes_high
+  label: Upper lymphocyte bins
+  group: Laboratory
+  codes:
+  - LABTEST//NPU02636//BIN_
+  bin_position:
+  - 0.67
+  - 1
+  latest_only: true
+  within_days: 90
+  expected: {}
+- name: eosinophils_high
+  label: Upper eosinophil bins
+  group: Laboratory
+  codes:
+  - LABTEST//NPU01933//BIN_
+  - LABTEST//NPU17562//BIN_
+  - LABTEST//NPU18282//BIN_
+  bin_position:
+  - 0.67
+  - 1
+  latest_only: true
+  within_days: 90
+  expected: {}
+- name: sodium_low
+  label: Lower sodium bins
+  group: Laboratory
+  codes:
+  - LABTEST//NPU03429//BIN_
+  bin_position:
+  - 0
+  - 0.33
+  latest_only: true
+  within_days: 90
+  expected: {}
+- name: potassium_high
+  label: Upper potassium bins
+  group: Laboratory
+  codes:
+  - LABTEST//NPU03230//BIN_
+  bin_position:
+  - 0.67
+  - 1
+  latest_only: true
+  within_days: 90
+  expected: {}
+summary:
+  horizon_days: 365
+  bootstrap_draws: 1000
+  seed: 2026
+  min_count: 20
+  time_windows_days:
+  - 30
+  - 365
+  faithfulness_k: 5
+  lab_within_days: 90
+  episode_gap_days: 1
+  top_n: 10
+  explanation_episodes: 3
+  concept_labels:
+    DIAGNOSIS//DI50: Heart failure
+    DIAGNOSIS//DI48: Atrial fibrillation or flutter
+    DIAGNOSIS//DI21: Acute myocardial infarction
+    DIAGNOSIS//DI26: Pulmonary embolism
+    DIAGNOSIS//DN17: Acute kidney failure
+    DIAGNOSIS//DN18: Chronic kidney disease
+    DIAGNOSIS//DE10: Type 1 diabetes
+    DIAGNOSIS//DE11: Type 2 diabetes
+    DIAGNOSIS//DJ18: Pneumonia
+    DIAGNOSIS//DJ15: Bacterial pneumonia
+    DIAGNOSIS//DJ44: COPD
+    DIAGNOSIS//DA41: Sepsis
+    DIAGNOSIS//DB02: Herpes zoster
+    DIAGNOSIS//DD70: Neutropenia
+    MEDICATION//J01C: Penicillins
+    MEDICATION//J01D: Other beta-lactam antibacterials
+    MEDICATION//J01M: Quinolones
+    MEDICATION//J02A: Systemic antimycotics
+    MEDICATION//J05A: Direct-acting antivirals
+    MEDICATION//L01A: Alkylating agents
+    MEDICATION//L01B: Antimetabolites
+    MEDICATION//L01X: Other antineoplastics
+    MEDICATION//L04A: Immunosuppressants
+    MEDICATION//H02A: Plain systemic corticosteroids
+    MEDICATION//C03C: High-ceiling diuretics
+    MEDICATION//B01A: Antithrombotics
+    MEDICATION//A10A: Insulins and analogues
+    MEDICATION//N02A: Opioids
+    LABTEST//NPU02319//BIN: Haemoglobin
+    LABTEST//NPU19658//BIN: LDH
+    LABTEST//NPU19673//BIN: Albumin
+    LABTEST//NPU02902//BIN: Neutrophils
+    LABTEST//NPU03568//BIN: Platelets
+    LABTEST//NPU18016//BIN: Creatinine
+    LABTEST//NPU19748//BIN: CRP
+    LABTEST//NPU19651//BIN: ALT
+    LABTEST//NPU27783//BIN: ALP
+    LABTEST//NPU01370//BIN: bilirubin
+    LABTEST//NPU19763//BIN: ferritin
+    LABTEST//NPU02636//BIN: lymphocyte
+    LABTEST//NPU01933//BIN: eosinophil
+    LABTEST//NPU03429//BIN: sodium
+    LABTEST//NPU03230//BIN: potassium
+    PATHOLOGY//M96803: DLBCL morphology
+    PATHOLOGY//FE16E3: TP53 mutation detected
+    PATHOLOGY//FE16E4: TP53 deletion detected
+    PATHOLOGY//FK17D0: TP53 del(17p13) detected
+    PATHOLOGY//M632C0: del(17p13) recorded
+    PATHOLOGY//M636D0: MYC translocation recorded
+    PATHOLOGY//FE16E0: TP53 mutation not detected
+    PATHOLOGY//FE16E1: TP53 gene status normal
+    PATHOLOGY//FE16E9: TP53 variant of unknown significance
+    PATHOLOGY//FK17D1: TP53 del(17p13) not detected
+    PATHOLOGY//FE13N7: IGHV hypermutated
+    PATHOLOGY//FE13N8: IGHV not hypermutated
+    PATHOLOGY//FE13N0: IGH mutation not detected
+    PATHOLOGY//FE18UA: MYC translocation detected
+    PATHOLOGY//FE18UB: MYC translocation not detected
+    PATHOLOGY//FE18U3: MYC mutation detected
+    PATHOLOGY//FE18U5: MYC amplification detected
+    PATHOLOGY//J08141: t(8;14) translocation detected
+    PATHOLOGY//J3N8U1: IGH::MYC t(8;14) detected
+    PATHOLOGY//J3N8U3: IGL::MYC t(8;22) detected
+    PATHOLOGY//JFR8U1: IGK::MYC t(2;8) detected
+mapping_review:
+  receipt: docs/attribution_mapping_review_20261128.json
+  scope: Code identity and relative-bin selection; no physical threshold or causal
+    claims
+  amendment_20261202: Laboratory concepts extended to every DALY-CARE NPU code for
+    the same quantity in blood or plasma (NPU_codes.R); bins remain relative within
+    each code. Specimen-specific codes (LDH ascites/pleural, platelet fractions) excluded.

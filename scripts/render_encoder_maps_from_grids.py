@@ -20,11 +20,42 @@ def shared_crop(cells, meta, margin=0.03):
     m["y0"] = meta.y0 + oy * dy; m["y1"] = m.y0 + side * dy; m["grid"] = side
     return c, m
 
+def smooth_like_gallery(cells, meta):
+    """Panels C and D at the outcome gallery's smoothing: both risk surfaces of a map widened alike,
+    until a typical square rests on about ten expected events (scripts/render_outcome_gallery.py),
+    so the overall-survival maps here match that outcome's pair in the gallery. Only squares that
+    were shown stay shown (the support mask is kept), and only shown squares feed the widening."""
+    import numpy as np
+    from scripts.render_outcome_gallery import observed_factor, widen
+    out, factors = [cells[~cells.layer.isin(["predicted", "mortality"])]], {}
+    for model, part in cells.groupby("model", sort=False):
+        g = int(meta.set_index("model").loc[model, "grid"])
+        def lattice(layer, fill):
+            a = np.full((g, g), fill)
+            q = part[part.layer == layer]
+            a[q.ix.to_numpy(), q.iy.to_numpy()] = q.value.to_numpy()
+            return a
+        count = lattice("count", 0.0)
+        risk = float(meta.set_index("model").loc[model, "observed_risk"])
+        factor = observed_factor(count, risk)
+        factors[model] = factor
+        for layer in ("predicted", "mortality"):
+            raw = lattice(layer, np.nan)
+            shown = np.isfinite(raw)
+            wide, _ = widen(np.where(shown, count, 0.0), np.where(shown, raw, 0.0), factor)
+            ix, iy = np.nonzero(shown & np.isfinite(wide))
+            out.append(pd.DataFrame(dict(model=model, layer=layer, key="", ix=ix, iy=iy, value=wide[ix, iy])))
+    return pd.concat(out, ignore_index=True), factors
+
+
 tables = Path(sys.argv[1]); out = Path(sys.argv[2])
 thesis_style()
 for family, stem in [("joint", "fig_encoder_maps"), ("opera", "supp_embedding_opera")]:
     cells = pd.read_csv(tables / f"embedding_grids_{family}.csv.gz", low_memory=False)
     meta = pd.read_csv(tables / f"embedding_grids_{family}_meta.csv")
+    if "--gallery-smoothing" in sys.argv[3:]:
+        cells, factors = smooth_like_gallery(cells, meta)
+        print(family, "risk smoothing factors", {m: round(f, 2) for m, f in factors.items()})
     cells, meta = shared_crop(cells, meta)
     print(family, "crop side", int(meta.grid.iloc[0]))
     labels = {m: m.split()[0].replace("Local", "Cohort") + " encoder" for m in meta.model}
