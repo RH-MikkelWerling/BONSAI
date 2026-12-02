@@ -854,7 +854,7 @@ def figure_attribution_main_portrait(variance_sources, concepts, restrictions, e
     for spine in ("top", "right", "bottom"):
         ax.spines[spine].set_visible(False)
     leg = ax.legend(handles=[Patch(color=c, label="Timing of care alone" if n == REFERENCE else n)
-                             for n, c in colors.items()],
+                             for n, c in reversed(list(colors.items()))],  # top-down, as stacked
                     loc="center left", bbox_to_anchor=(1.02, 0.5), ncol=1, frameon=False,
                     fontsize=6.2, handlelength=1.0, labelspacing=0.3, borderaxespad=0,
                     title="Data source", title_fontsize=6.6, alignment="left")

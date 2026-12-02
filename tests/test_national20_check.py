@@ -206,6 +206,36 @@ def test_different_vocabulary_mapping_is_refused(tmp_path, world):
         m.prepare(tmp_path, world['raw20'], source_vocab=other, national_root=world['national'])
 
 
+def _strip_epoch(path):
+    data = torch.load(path, map_location='cpu', weights_only=False)
+    data.pop('epoch'); data.pop('global_step')
+    torch.save(data, path)
+    return path
+
+
+def test_weights_only_checkpoint_needs_declared_epochs(tmp_path, world):
+    _strip_epoch(world['raw20'])
+    with pytest.raises(ValueError, match='declared-epochs'):
+        _prepare(tmp_path, world)
+    receipt = _prepare(tmp_path, world, declared_epochs=20)
+    assert receipt['national20']['completed_epochs'] == 20
+    assert receipt['national20']['epochs_source'] == 'declared'
+
+
+def test_declared_epochs_cannot_contradict_the_checkpoint(tmp_path, world):
+    with pytest.raises(ValueError, match='contradicts'):
+        _prepare(tmp_path, world, declared_epochs=10)
+    assert _prepare(tmp_path, world, declared_epochs=20)['national20']['epochs_source'] == 'checkpoint_epoch'
+
+
+def test_epochs_from_sidecar_metadata(tmp_path, world):
+    _strip_epoch(world['raw20'])
+    (world['raw20'].parent/'checkpoint_metadata.json').write_text(json.dumps(dict(extra=dict(completed_epochs=20))))
+    receipt = _prepare(tmp_path, world)
+    assert receipt['national20']['completed_epochs'] == 20
+    assert receipt['national20']['epochs_source'] == 'sidecar_metadata'
+
+
 def test_epoch10_checkpoint_itself_and_exports_are_refused(tmp_path, world):
     with pytest.raises(ValueError):
         m.prepare(tmp_path, world['raw10'], national_root=world['national'], expected_epochs=10)

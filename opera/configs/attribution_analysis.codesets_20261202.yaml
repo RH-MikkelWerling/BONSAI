@@ -1,4 +1,4 @@
-# 2 Dec 2026: reviewed 28 Nov concepts with complete same-quantity NPU code sets (sensitivity).
+# 2 Dec 2026: reviewed 28 Nov concepts with complete same-quantity NPU code sets and Charlson heart-failure and renal definitions (sensitivity).
 concept_mapping_reviewed: true
 allow_provisional_concepts: false
 code_tables: []
@@ -212,6 +212,19 @@ concepts:
   group: Diagnoses
   codes:
   - DIAGNOSIS//DI50
+  - DIAGNOSIS//DI099
+  - DIAGNOSIS//DI110
+  - DIAGNOSIS//DI130
+  - DIAGNOSIS//DI132
+  - DIAGNOSIS//DI255
+  - DIAGNOSIS//DI420
+  - DIAGNOSIS//DI425
+  - DIAGNOSIS//DI426
+  - DIAGNOSIS//DI427
+  - DIAGNOSIS//DI428
+  - DIAGNOSIS//DI429
+  - DIAGNOSIS//DI43
+  - DIAGNOSIS//DP290
   expected:
     heart_failure: +
     overall_survival: +
@@ -220,6 +233,27 @@ concepts:
   group: Diagnoses
   codes:
   - DIAGNOSIS//DN18
+  - DIAGNOSIS//DI120
+  - DIAGNOSIS//DI131
+  - DIAGNOSIS//DN032
+  - DIAGNOSIS//DN033
+  - DIAGNOSIS//DN034
+  - DIAGNOSIS//DN035
+  - DIAGNOSIS//DN036
+  - DIAGNOSIS//DN037
+  - DIAGNOSIS//DN052
+  - DIAGNOSIS//DN053
+  - DIAGNOSIS//DN054
+  - DIAGNOSIS//DN055
+  - DIAGNOSIS//DN056
+  - DIAGNOSIS//DN057
+  - DIAGNOSIS//DN19
+  - DIAGNOSIS//DN250
+  - DIAGNOSIS//DZ490
+  - DIAGNOSIS//DZ491
+  - DIAGNOSIS//DZ492
+  - DIAGNOSIS//DZ940
+  - DIAGNOSIS//DZ992
   expected:
     aki_first_documented: +
 - name: pneumonia
@@ -433,6 +467,8 @@ mapping_review:
   receipt: docs/attribution_mapping_review_20261128.json
   scope: Code identity and relative-bin selection; no physical threshold or causal
     claims
-  amendment_20261202: Laboratory concepts extended to every DALY-CARE NPU code for
+  amendment_20261202: 'Laboratory concepts extended to every DALY-CARE NPU code for
     the same quantity in blood or plasma (NPU_codes.R); bins remain relative within
     each code. Specimen-specific codes (LDH ascites/pleural, platelet fractions) excluded.
+    Heart failure and kidney disease extended to the Charlson ICD-10 definitions (Quan
+    2005): congestive heart failure and renal disease.'
